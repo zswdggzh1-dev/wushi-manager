@@ -1,0 +1,25 @@
+[Unit]
+Description=WuShi Manager (personal items & todos)
+After=network.target
+
+[Service]
+Type=simple
+User=manager
+Group=manager
+WorkingDirectory=/opt/wushi-manager
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=DATA_DIR=/var/lib/wushi-manager
+Environment=NODE_ENV=production
+Environment=ALLOW_REGISTRATION=0
+Environment=TRUST_PROXY=1
+ExecStart=/usr/bin/node /opt/wushi-manager/server/server.js
+Restart=unless-stopped
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wushi-manager
+
+[Install]
+WantedBy=multi-user.target

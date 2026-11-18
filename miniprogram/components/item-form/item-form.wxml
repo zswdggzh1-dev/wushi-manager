@@ -1,0 +1,55 @@
+<view class="mask" wx:if="{{visible}}" bindtap="onClose"></view>
+<view class="sheet" wx:if="{{visible}}">
+  <view class="sheet-head">
+    <view class="title-md">{{editing ? '编辑物品' : '新增物品'}}</view>
+    <view class="close" bindtap="onClose">✕</view>
+  </view>
+  <scroll-view scroll-y class="sheet-body">
+    <view class="form-item">
+      <text class="form-label">名称 *</text>
+      <input class="input" placeholder="物品名称" value="{{form.name}}" bindinput="onField" data-k="name" />
+    </view>
+    <view class="form-row">
+      <view class="form-item flex1">
+        <text class="form-label">分类</text>
+        <picker mode="selector" range="{{categories}}" value="{{catIndex}}" bindchange="onCat">
+          <view class="picker">{{form.category || '请选择'}}</view>
+        </picker>
+      </view>
+      <view class="form-item flex1">
+        <text class="form-label">状态</text>
+        <picker mode="selector" range="{{statuses}}" value="{{statusIndex}}" bindchange="onStatus">
+          <view class="picker">{{form.status || '请选择'}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">数量</text>
+      <input class="input" type="number" value="{{form.quantity}}" bindinput="onField" data-k="quantity" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">存放位置</text>
+      <input class="input" placeholder="如：书房 第二层抽屉" value="{{form.location}}" bindinput="onField" data-k="location" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <textarea class="textarea" placeholder="补充说明（请勿填写真实证件号等敏感信息）" value="{{form.note}}" bindinput="onField" data-k="note" />
+    </view>
+    <view class="form-item">
+      <text class="form-label">图片（最多9张）</text>
+      <view class="img-grid">
+        <view class="img-box" wx:for="{{form.images}}" wx:key="*this">
+          <image wx:if="{{displayImages[index]}}" src="{{displayImages[index]}}" mode="aspectFill" class="img" />
+          <view wx:else class="img img-loading">🖼</view>
+          <view class="img-rm" data-i="{{index}}" bindtap="removeImage">×</view>
+        </view>
+        <view class="img-add" wx:if="{{form.images.length < 9}}" bindtap="addImage">+ 添加</view>
+      </view>
+    </view>
+    <view class="error-text">{{error}}</view>
+  </scroll-view>
+  <view class="sheet-foot">
+    <button class="btn" bindtap="onClose">取消</button>
+    <button class="btn btn-primary" loading="{{saving}}" bindtap="onSave">保存</button>
+  </view>
+</view>

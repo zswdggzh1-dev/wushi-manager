@@ -1,0 +1,102 @@
+POST /api/register
+POST /api/register
+POST /api/login
+test_01_auth_and_isolation (test_api.IntegrationTests) ... GET /api/items
+POST /api/login
+POST /api/register
+POST /api/items
+GET /api/items/c57ebf9206eaea89447d86cde6576e61
+PATCH /api/items/c57ebf9206eaea89447d86cde6576e61
+DELETE /api/items/c57ebf9206eaea89447d86cde6576e61
+GET /api/items
+ok
+test_02_item_crud_and_tombstone (test_api.IntegrationTests) ... POST /api/items
+PATCH /api/items/ff020a2f3c45b58d5b4df167c7b12630
+GET /api/items/ff020a2f3c45b58d5b4df167c7b12630
+DELETE /api/items/ff020a2f3c45b58d5b4df167c7b12630
+GET /api/items/ff020a2f3c45b58d5b4df167c7b12630
+GET /api/sync
+ok
+test_03_task_complete_restore (test_api.IntegrationTests) ... POST /api/tasks
+PATCH /api/tasks/bcd60f4735da7bf8c31ef4ff1687f79c
+PATCH /api/tasks/bcd60f4735da7bf8c31ef4ff1687f79c
+DELETE /api/tasks/bcd60f4735da7bf8c31ef4ff1687f79c
+ok
+test_04_idempotent_replay_and_mismatch (test_api.IntegrationTests) ... POST /api/items
+POST /api/items
+POST /api/items
+POST /api/items
+ok
+test_05_concurrent_edit_conflict (test_api.IntegrationTests) ... POST /api/items
+PATCH /api/items/80c2e7da001c714766c2d6c528791ab5
+PATCH /api/items/80c2e7da001c714766c2d6c528791ab5
+ok
+test_06_concurrent_idempotent_create (test_api.IntegrationTests) ... POST /api/items
+POST /api/items
+POST /api/items
+POST /api/items
+ok
+test_07_atomic_batch_conflict (test_api.IntegrationTests) ... POST /api/items
+POST /api/items
+PATCH /api/items/21973e535cd7180ed004fee5958f4896
+POST /api/items/batch
+GET /api/items/b002621620637a214ec3c599340ad0ca
+POST /api/items/batch
+POST /api/items/batch
+ok
+test_08_image_access_and_ticket (test_api.IntegrationTests) ... POST /api/images
+GET /api/images/442b6033789fa08f4866d588ce60415b
+GET /api/images/442b6033789fa08f4866d588ce60415b
+GET /api/images/442b6033789fa08f4866d588ce60415b
+POST /api/items
+POST /api/images/442b6033789fa08f4866d588ce60415b
+GET /api/images/442b6033789fa08f4866d588ce60415b
+GET /api/images/442b6033789fa08f4866d588ce60415b
+POST /api/images
+POST /api/images
+ok
+test_09_validation (test_api.IntegrationTests) ... POST /api/items
+POST /api/items
+POST /api/items
+POST /api/items
+POST /api/items
+POST /api/tasks
+POST /api/tasks
+POST /api/tasks
+POST /api/tasks
+ok
+test_10_delete_conflict_and_cross_owner_batch (test_api.IntegrationTests) ... POST /api/items
+DELETE /api/items/c3450cf0bdb7327e2b1b15c885b8caed
+PATCH /api/items/c3450cf0bdb7327e2b1b15c885b8caed
+POST /api/items
+POST /api/items/batch
+ok
+test_11_logout_revokes_session_and_ticket (test_api.IntegrationTests) ... POST /api/login
+POST /api/images
+POST /api/images/3bcadcd9626a2f25d9b23fbc640fed7a
+POST /api/logout
+GET /api/me
+GET /api/images/3bcadcd9626a2f25d9b23fbc640fed7a
+ok
+test_12_persistence_reopen (test_api.IntegrationTests) ... POST /api/items
+ok
+test_13_static_and_no_traversal (test_api.IntegrationTests) ... GET /
+GET /style.css
+GET /app.js
+GET /backend/server.py
+ok
+test_14_registration_switch (test_api.IntegrationTests) ... POST /api/register
+ok
+test_15_missing_key_and_batch_duplicates (test_api.IntegrationTests) ... POST /api/items
+POST /api/items
+POST /api/items/batch
+ok
+test_16_restart_preserves_account_and_records (test_api.IntegrationTests) ... POST /api/items
+GET /api/items/ba5bf8c6cea9278e273d24f2f24d36d9
+POST /api/login
+ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 1.674s
+
+OK

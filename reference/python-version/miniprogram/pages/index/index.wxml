@@ -1,0 +1,32 @@
+<view class="page">
+ <view class="brand">◈ 归序</view><view class="muted">让物有其所，让事有着落。</view>
+ <view wx:if="{{!logged}}" class="card"><view class="title">你的个人空间</view><view class="muted">与网页版使用同一账号</view><input placeholder="账号：3–32位字母、数字或下划线" value="{{username}}" bindinput="usernameInput" maxlength="32"/><input placeholder="密码：至少10位" password value="{{password}}" bindinput="passwordInput" maxlength="128"/><view class="error">{{authError}}</view><button bindtap="login" loading="{{busy}}" disabled="{{busy}}">登录空间</button><button bindtap="register" class="secondary" disabled="{{busy}}">创建账号</button></view>
+ <block wx:else>
+  <view class="bar"><text class="muted">{{username}}</text><button size="mini" class="secondary" bindtap="logout">退出登录</button></view>
+  <view class="tabs"><button class="{{kind==='items'?'':'secondary'}}" bindtap="changeKind" data-kind="items">物品管理</button><button class="{{kind==='tasks'?'':'secondary'}}" bindtap="changeKind" data-kind="tasks">我的待办</button></view>
+  <view class="summary"><text>当前 {{rows.length}} 条</text><text class="small">{{syncText}}</text></view>
+  <input placeholder="搜索名称、位置、备注" value="{{query}}" bindinput="searchInput"/>
+  <view class="inline"><picker class="picker" range="{{filterCats}}" value="{{filterCatIndex}}" bindchange="filterCategory"><view>{{filterCats[filterCatIndex]}} ▾</view></picker><picker class="picker" range="{{views}}" value="{{viewIndex}}" bindchange="filterView"><view>{{views[viewIndex]}} ▾</view></picker></view>
+  <view class="tabs"><button bindtap="add">＋ 新增{{kind==='items'?'物品':'任务'}}</button><button class="secondary" bindtap="refresh">↻ 刷新</button></view>
+  <view class="inline" wx:if="{{kind==='items'}}"><button class="secondary" size="mini" bindtap="toggleBatch">{{batchMode?'结束多选':'批量整理'}}</button><button wx:if="{{batchMode}}" class="secondary" size="mini" bindtap="selectAll">全选结果</button><text class="small" wx:if="{{batchMode}}">已选 {{selectedCount}}</text></view>
+  <view class="tabs" wx:if="{{batchMode}}"><button class="secondary" bindtap="openBatch">修改所选</button><button class="danger" bindtap="deleteBatch">删除所选</button></view>
+  <view class="empty" wx:if="{{!rows.length}}">暂无记录，添加第一条或导入标记示例。</view>
+  <view wx:for="{{rows}}" wx:key="id" class="card">
+   <checkbox-group wx:if="{{batchMode}}" bindchange="selectRow" data-id="{{item.id}}"><label><checkbox value="selected" checked="{{item.selected}}"/>选择此物品</label></checkbox-group>
+   <image wx:if="{{item.imageUrl}}" src="{{item.imageUrl}}" class="thumb" mode="aspectFill" bindtap="preview" data-url="{{item.imageUrl}}"/>
+   <view class="title {{item.completed?'complete':''}}">{{item.name}}</view><view class="note" wx:if="{{kind==='items'}}">{{item.location||'未设置位置'}} · {{item.quantity}} 件</view><view class="note" wx:else>{{item.date||'无日期'}} · {{item.priority}}优先级</view><view><text class="tag">{{item.category}}</text><text class="tag">{{kind==='items'?item.status:item.completed?'已完成':'待办'}}</text></view><view class="note">{{item.notes}}</view>
+   <view class="row-actions"><button class="secondary" bindtap="edit" data-id="{{item.id}}">详情 / 编辑</button><button wx:if="{{kind==='tasks'}}" class="secondary" bindtap="complete" data-id="{{item.id}}" disabled="{{busy}}">{{item.completed?'恢复':'完成'}}</button><button class="danger" bindtap="remove" data-id="{{item.id}}" disabled="{{busy}}">删除</button></view>
+  </view>
+  <button class="secondary" bindtap="seed" disabled="{{busy}}">导入明确标记的虚构示例</button><view class="muted">前台每8秒同步；下拉可刷新。断网时请保留草稿并重试。</view>
+ </block>
+</view>
+<view class="overlay" wx:if="{{showEditor}}"><view class="sheet"><view class="bar"><text class="title">{{draft.id?'编辑':'新增'}}{{kind==='items'?'物品':'任务'}}</text><button size="mini" class="secondary" bindtap="closeEditor" disabled="{{busy}}">关闭</button></view><scroll-view scroll-y>
+ <view class="label">名称</view><input value="{{draft.name}}" bindinput="field" data-field="name" maxlength="120"/>
+ <view class="label">分类</view><picker class="picker" range="{{cats}}" value="{{draftCatIndex}}" bindchange="draftCategory"><view>{{cats[draftCatIndex]}} ▾</view></picker>
+ <block wx:if="{{kind==='items'}}"><view class="label">数量</view><input value="{{draft.quantity}}" type="number" bindinput="field" data-field="quantity"/><view class="label">存放位置</view><input value="{{draft.location}}" bindinput="field" data-field="location" maxlength="120"/><view class="label">状态</view><picker class="picker" range="{{statuses}}" value="{{draftStatusIndex}}" bindchange="draftStatus"><view>{{statuses[draftStatusIndex]}} ▾</view></picker></block>
+ <block wx:else><view class="label">日期</view><picker class="picker" mode="date" value="{{draft.date}}" bindchange="draftDate"><view>{{draft.date||'选择日期'}} ▾</view></picker><button size="mini" class="secondary" bindtap="clearDate">清空日期</button><view class="label">优先级</view><picker class="picker" range="{{priorities}}" value="{{draftPriorityIndex}}" bindchange="draftPriority"><view>{{priorities[draftPriorityIndex]}} ▾</view></picker></block>
+ <view class="label">备注</view><textarea value="{{draft.notes}}" bindinput="field" data-field="notes" maxlength="5000"/>
+ <view wx:if="{{kind==='items'}}"><image wx:if="{{draft.imagePreview}}" src="{{draft.imagePreview}}" mode="aspectFit" style="width:100%;height:220rpx"/><button class="secondary" bindtap="chooseImage" disabled="{{busy}}">选择图片（最大2MB）</button><button size="mini" class="secondary" bindtap="removeImage">移除图片</button></view>
+ <view class="error">{{editorError}}</view><button bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存记录</button>
+ </scroll-view></view></view>
+<view class="overlay" wx:if="{{showBatch}}"><view class="sheet"><view class="title">批量整理 · {{selectedCount}} 项</view><view class="muted">空白字段不修改；任一版本冲突则整批取消。</view><picker class="picker" range="{{batchCats}}" bindchange="batchCategory"><view>{{batchChanges.category||'不修改分类'}} ▾</view></picker><input placeholder="存放位置（空白不修改）" bindinput="batchLocation" maxlength="120"/><picker class="picker" range="{{batchStatuses}}" bindchange="batchStatus"><view>{{batchChanges.status||'不修改状态'}} ▾</view></picker><view class="error">{{batchError}}</view><button bindtap="saveBatch" loading="{{busy}}" disabled="{{busy}}">保存所选</button><button class="secondary" bindtap="closeBatch" disabled="{{busy}}">取消</button></view></view>

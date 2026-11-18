@@ -1,0 +1,42 @@
+<view class="mask" wx:if="{{visible}}" bindtap="onClose"></view>
+<view class="sheet" wx:if="{{visible}}">
+  <view class="sheet-head">
+    <view class="title-md">{{editing ? '编辑任务' : '新增任务'}}</view>
+    <view class="close" bindtap="onClose">✕</view>
+  </view>
+  <scroll-view scroll-y class="sheet-body">
+    <view class="form-item">
+      <text class="form-label">标题 *</text>
+      <input class="input" placeholder="要做什么" value="{{form.title}}" bindinput="onField" data-k="title" />
+    </view>
+    <view class="form-row">
+      <view class="form-item flex1">
+        <text class="form-label">日期</text>
+        <picker mode="date" value="{{form.due_date}}" bindchange="onDate">
+          <view class="picker">{{form.due_date || '选择日期'}}</view>
+        </picker>
+      </view>
+      <view class="form-item flex1">
+        <text class="form-label">优先级</text>
+        <picker mode="selector" range="{{priorities}}" value="{{prioIndex}}" bindchange="onPrio">
+          <view class="picker">{{form.priority || '请选择'}}</view>
+        </picker>
+      </view>
+    </view>
+    <view class="form-item">
+      <text class="form-label">分类</text>
+      <picker mode="selector" range="{{categories}}" value="{{catIndex}}" bindchange="onCat">
+        <view class="picker">{{form.category || '请选择'}}</view>
+      </picker>
+    </view>
+    <view class="form-item">
+      <text class="form-label">备注</text>
+      <textarea class="textarea" placeholder="补充说明" value="{{form.note}}" bindinput="onField" data-k="note" />
+    </view>
+    <view class="error-text">{{error}}</view>
+  </scroll-view>
+  <view class="sheet-foot">
+    <button class="btn" bindtap="onClose">取消</button>
+    <button class="btn btn-primary" loading="{{saving}}" bindtap="onSave">保存</button>
+  </view>
+</view>

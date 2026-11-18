@@ -1,0 +1,9 @@
+.mask { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 100; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88vh; background: #fff; border-radius: 28rpx 28rpx 0 0; z-index: 101; display: flex; flex-direction: column; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 32rpx 32rpx 20rpx; border-bottom: 1rpx solid #f1f5f9; }
+.close { color: #9ca3af; font-size: 34rpx; }
+.sheet-body { padding: 28rpx 32rpx; flex: 1; }
+.sheet-foot { display: flex; gap: 20rpx; padding: 20rpx 32rpx 40rpx; border-top: 1rpx solid #f1f5f9; }
+.sheet-foot .btn { flex: 1; }
+.form-row { display: flex; gap: 20rpx; }
+.flex1 { flex: 1; }

@@ -1,0 +1,14 @@
+.profile-card { display: flex; align-items: center; }
+.avatar { width: 96rpx; height: 96rpx; border-radius: 20rpx; background: #2563eb; color: #fff; font-size: 44rpx; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-right: 24rpx; }
+.profile-info { flex: 1; }
+.tabs { display: flex; border-bottom: 1rpx solid #e5e7eb; margin-bottom: 28rpx; }
+.tab { flex: 1; text-align: center; padding: 18rpx 0; color: #6b7280; font-size: 30rpx; border-bottom: 4rpx solid transparent; }
+.tab.active { color: #2563eb; font-weight: 600; border-color: #2563eb; }
+.divider { text-align: center; color: #9ca3af; font-size: 24rpx; margin: 28rpx 0 20rpx; position: relative; }
+.divider::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1rpx; background: #e5e7eb; }
+.notice { margin-top: 18rpx; line-height: 1.6; }
+.menu-item { display: flex; align-items: center; justify-content: space-between; padding: 28rpx 0; border-bottom: 1rpx solid #f1f5f9; font-size: 30rpx; }
+.menu-item:last-child { border-bottom: 0; }
+.arrow { color: #cbd5e1; font-size: 36rpx; }
+.danger-text { color: #dc2626; }
+.about .muted { margin-top: 12rpx; line-height: 1.7; }

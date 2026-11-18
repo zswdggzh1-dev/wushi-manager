@@ -1,0 +1,21 @@
+# 运行时数据（本地生成，含账号与用户内容，不应提交到公开仓库）
+server/data/app.db
+server/data/app.db-shm
+server/data/app.db-wal
+server/data/jwt.secret
+server/data/image.secret
+server/data/server.log
+server/data/uploads/*
+backups/
+
+# 小程序依赖构建产物
+miniprogram/miniprogram_npm/
+miniprogram/node_modules/
+
+# WorkBuddy 工具内部文件（非项目代码）
+.workbuddy/
+*.genie
+
+# 系统文件
+.DS_Store
+node_modules/

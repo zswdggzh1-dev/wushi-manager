@@ -1,0 +1,61 @@
+<view class="page">
+  <block wx:if="{{loggedIn}}">
+    <view class="row search-row">
+      <input class="input search" placeholder="搜索名称 / 位置 / 备注" value="{{keyword}}" bindinput="onSearch" confirm-type="search" bindconfirm="loadItems" />
+      <view class="btn btn-primary" bindtap="openCreate">+ 新增</view>
+    </view>
+
+    <view class="row filter-row">
+      <picker mode="selector" range="{{categories}}" value="{{catIndex}}" bindchange="onCat">
+        <view class="filter-chip">{{catLabel}} ▾</view>
+      </picker>
+      <picker mode="selector" range="{{statuses}}" value="{{statusIndex}}" bindchange="onStatus">
+        <view class="filter-chip">{{statusLabel}} ▾</view>
+      </picker>
+    </view>
+
+    <view class="item-list" wx:if="{{items.length}}">
+      <view class="item-card" wx:for="{{items}}" wx:key="id">
+        <view class="item-main" data-id="{{item.id}}" bindtap="openEdit">
+          <image wx:if="{{item.displayImage}}" class="thumb" src="{{item.displayImage}}" mode="aspectFill" />
+          <view wx:elif="{{item.images.length}}" class="thumb thumb-ph">🖼</view>
+          <view wx:else class="thumb thumb-ph">📦</view>
+          <view class="item-info">
+            <view class="item-name">{{item.name}}</view>
+            <view class="item-chips">
+              <text class="chip">{{item.category}}</text>
+              <text class="chip">{{item.status}}</text>
+              <text class="chip">×{{item.quantity}}</text>
+            </view>
+            <view class="muted" wx:if="{{item.location}}">📍 {{item.location}}</view>
+            <view class="muted note" wx:if="{{item.note}}">{{item.note}}</view>
+          </view>
+        </view>
+        <view class="item-foot">
+          <text class="muted">更新 {{item.updated_at}}</text>
+          <view class="btn btn-mini btn-danger" data-id="{{item.id}}" bindtap="removeItem">删除</view>
+        </view>
+      </view>
+    </view>
+    <view class="empty" wx:else>{{loading ? '加载中…' : '暂无物品，点击「+ 新增」开始整理'}}</view>
+  </block>
+
+  <view class="card login-prompt" wx:else>
+    <view class="title-md">登录后查看物品</view>
+    <button class="btn btn-primary btn-block" bindtap="goMe">去登录</button>
+  </view>
+
+  <item-form visible="{{formVisible}}" item="{{editingItem}}" bind:close="onFormClose" bind:saved="onFormSaved" bind:conflict="onConflict" />
+
+  <view class="mask" wx:if="{{conflict}}" bindtap="closeConflict"></view>
+  <view class="conflict-sheet" wx:if="{{conflict}}">
+    <view class="title-md">数据冲突</view>
+    <view class="muted">该物品在另一台设备上被修改了。</view>
+    <view class="conflict-diff">本机：{{conflict.local.name}} ｜ 服务器：{{conflict.server.name}}</view>
+    <view class="row" style="gap:16rpx;margin-top:24rpx">
+      <button class="btn" bindtap="closeConflict">取消</button>
+      <button class="btn btn-primary" bindtap="useServer">用服务器版本</button>
+      <button class="btn btn-danger" bindtap="forceOverwrite">强制覆盖</button>
+    </view>
+  </view>
+</view>

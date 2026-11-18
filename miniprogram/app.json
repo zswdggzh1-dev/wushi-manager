@@ -1,0 +1,30 @@
+{
+  "pages": [
+    "pages/overview/overview",
+    "pages/items/items",
+    "pages/todos/todos",
+    "pages/me/me"
+  ],
+  "window": {
+    "navigationBarTitleText": "物事管家",
+    "navigationBarBackgroundColor": "#2563eb",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f5f7fa",
+    "backgroundTextStyle": "light"
+  },
+  "tabBar": {
+    "color": "#8a94a6",
+    "selectedColor": "#2563eb",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/overview/overview", "text": "概览" },
+      { "pagePath": "pages/items/items", "text": "物品" },
+      { "pagePath": "pages/todos/todos", "text": "任务" },
+      { "pagePath": "pages/me/me", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

@@ -1,0 +1,36 @@
+<view class="page">
+  <block wx:if="{{loggedIn}}">
+    <view class="hero">
+      <view class="title-lg">你好，{{username}}</view>
+      <view class="muted">物品与任务，一处打理</view>
+    </view>
+
+    <view class="stat-grid">
+      <view class="stat-card"><view class="stat-num">{{summary.items}}</view><view class="stat-label">物品总数</view></view>
+      <view class="stat-card"><view class="stat-num highlight">{{summary.today}}</view><view class="stat-label">今日待办</view></view>
+      <view class="stat-card"><view class="stat-num">{{summary.pending}}</view><view class="stat-label">待办任务</view></view>
+      <view class="stat-card"><view class="stat-num">{{summary.todos}}</view><view class="stat-label">任务总数</view></view>
+    </view>
+
+    <view class="card">
+      <view class="row-between section-head">
+        <view class="title-md">今日待办</view>
+        <view class="muted" bindtap="goTodos">查看全部 ›</view>
+      </view>
+      <block wx:if="{{todayTodos.length}}">
+        <view class="todo-line" wx:for="{{todayTodos}}" wx:key="id">
+          <text class="dot"></text>
+          <text class="todo-text">{{item.title}}</text>
+          <text class="chip chip-prio-{{item.priority}}">{{item.priority}}</text>
+        </view>
+      </block>
+      <view class="empty" wx:else>今天没有待办，安排一下吧</view>
+    </view>
+  </block>
+
+  <view class="card login-prompt" wx:else>
+    <view class="title-md">登录后开始使用</view>
+    <view class="muted">网页版与小程序共用同一账号，数据实时同步。</view>
+    <button class="btn btn-primary btn-block" bindtap="goMe">去登录</button>
+  </view>
+</view>

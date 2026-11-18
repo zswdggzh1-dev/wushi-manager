@@ -1,0 +1,49 @@
+<view class="page">
+  <block wx:if="{{loggedIn}}">
+    <view class="row-between head-row">
+      <view class="segmented">
+        <view class="seg {{view === 'today' ? 'active' : ''}}" data-view="today" bindtap="onView">今日</view>
+        <view class="seg {{view === 'pending' ? 'active' : ''}}" data-view="pending" bindtap="onView">待办</view>
+        <view class="seg {{view === 'completed' ? 'active' : ''}}" data-view="completed" bindtap="onView">已完成</view>
+        <view class="seg {{view === 'all' ? 'active' : ''}}" data-view="all" bindtap="onView">全部</view>
+      </view>
+      <view class="btn btn-primary btn-mini" bindtap="openCreate">+ 新增</view>
+    </view>
+
+    <view class="todo-list" wx:if="{{todos.length}}">
+      <view class="todo-card {{todo.completed ? 'done' : ''}}" wx:for="{{todos}}" wx:key="id">
+        <view class="check {{todo.completed ? 'checked' : ''}}" data-id="{{todo.id}}" data-done="{{todo.completed}}" bindtap="toggleDone">{{todo.completed ? '✓' : ''}}</view>
+        <view class="todo-info" data-id="{{todo.id}}" bindtap="openEdit">
+          <view class="todo-title">{{todo.title}}</view>
+          <view class="todo-meta">
+            <text class="chip chip-prio-{{todo.priority}}">{{todo.priority}}优先</text>
+            <text class="chip" wx:if="{{todo.due_date}}">📅 {{todo.due_date}}</text>
+            <text class="chip" wx:if="{{todo.category}}">{{todo.category}}</text>
+          </view>
+          <view class="muted note" wx:if="{{todo.note}}">{{todo.note}}</view>
+        </view>
+        <view class="del" data-id="{{todo.id}}" bindtap="removeTodo">✕</view>
+      </view>
+    </view>
+    <view class="empty" wx:else>{{loading ? '加载中…' : '该视图下暂无任务'}}</view>
+  </block>
+
+  <view class="card login-prompt" wx:else>
+    <view class="title-md">登录后查看任务</view>
+    <button class="btn btn-primary btn-block" bindtap="goMe">去登录</button>
+  </view>
+
+  <todo-form visible="{{formVisible}}" todo="{{editingTodo}}" bind:close="onFormClose" bind:saved="onFormSaved" bind:conflict="onConflict" />
+
+  <view class="mask" wx:if="{{conflict}}" bindtap="closeConflict"></view>
+  <view class="conflict-sheet" wx:if="{{conflict}}">
+    <view class="title-md">数据冲突</view>
+    <view class="muted">该任务在另一台设备上被修改了。</view>
+    <view class="conflict-diff">本机：{{conflict.local.title}} ｜ 服务器：{{conflict.server.title}}</view>
+    <view class="row" style="gap:16rpx;margin-top:24rpx">
+      <button class="btn" bindtap="closeConflict">取消</button>
+      <button class="btn btn-primary" bindtap="useServer">用服务器版本</button>
+      <button class="btn btn-danger" bindtap="forceOverwrite">强制覆盖</button>
+    </view>
+  </view>
+</view>

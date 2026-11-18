@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "物品管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "item-form": "../../components/item-form/item-form"
+  }
+}

@@ -1,0 +1,22 @@
+services:
+  manager:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    # 只映射到本机回环，公网访问由前置 Nginx/TLS 提供
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      DATA_DIR: /data
+      # 首次注册个人账号后建议设为 0 并重启，关闭新注册
+      ALLOW_REGISTRATION: "${ALLOW_REGISTRATION:-1}"
+      # 前置可信 Nginx 时设为 1，以便按真实 IP 限流
+      TRUST_PROXY: "${TRUST_PROXY:-0}"
+    volumes:
+      - manager-data:/data
+
+volumes:
+  manager-data:

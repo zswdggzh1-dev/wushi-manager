@@ -1,0 +1,12 @@
+.hero { margin-bottom: 28rpx; }
+.stat-grid { display: flex; flex-wrap: wrap; margin: 0 -10rpx 20rpx; }
+.stat-card { width: calc(50% - 20rpx); margin: 0 10rpx 20rpx; box-sizing: border-box; background: #fff; border-radius: 20rpx; padding: 30rpx; box-shadow: 0 2rpx 12rpx rgba(0,0,0,.04); }
+.stat-num { font-size: 56rpx; font-weight: 700; color: #2563eb; line-height: 1.2; }
+.stat-num.highlight { color: #dc2626; }
+.stat-label { color: #6b7280; font-size: 26rpx; margin-top: 8rpx; }
+.section-head { margin-bottom: 16rpx; }
+.todo-line { display: flex; align-items: center; padding: 18rpx 0; border-bottom: 1rpx solid #f1f5f9; }
+.dot { width: 14rpx; height: 14rpx; border-radius: 50%; background: #2563eb; margin-right: 16rpx; flex-shrink: 0; }
+.todo-text { flex: 1; font-size: 28rpx; margin-right: 12rpx; }
+.login-prompt { text-align: center; padding: 60rpx 40rpx; }
+.login-prompt .muted { margin: 16rpx 0 32rpx; line-height: 1.7; }

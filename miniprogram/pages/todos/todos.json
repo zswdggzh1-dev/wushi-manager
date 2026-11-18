@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "任务管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "todo-form": "../../components/todo-form/todo-form"
+  }
+}

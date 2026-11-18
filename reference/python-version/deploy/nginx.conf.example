@@ -1,0 +1,34 @@
+# Include inside nginx http {}. Replace your-domain.example and certificate paths.
+limit_req_zone $binary_remote_addr zone=manager_api:10m rate=20r/s;
+limit_req_zone $binary_remote_addr zone=manager_auth:10m rate=5r/m;
+server {
+    listen 80;
+    server_name your-domain.example;
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name your-domain.example;
+    ssl_certificate /etc/letsencrypt/live/your-domain.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-domain.example/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 4m;
+    client_body_timeout 20s;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # Avoid storing short-lived image tickets in proxy logs.
+    access_log off;
+    location ~ ^/api/(login|register)$ {
+        limit_req zone=manager_auth burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_read_timeout 30s;
+    }
+    location / {
+        limit_req zone=manager_api burst=60 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_read_timeout 30s;
+    }
+}

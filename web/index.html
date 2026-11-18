@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>物事管家 · 物品与任务管理</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- 登录页 -->
+  <div id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-mark">物</div>
+        <div>
+          <h1>物事管家</h1>
+          <p class="muted">物品与任务，一处打理 · 网页版</p>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="login">登录</button>
+        <button class="tab" data-tab="register">注册</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label>账号<input name="username" autocomplete="username" placeholder="3-30位字母数字下划线" required></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" placeholder="至少6位" required></label>
+        <div class="form-error" id="loginErr"></div>
+        <button type="submit" class="btn primary block">登录</button>
+      </form>
+
+      <form id="registerForm" class="auth-form hidden">
+        <label>账号<input name="username" autocomplete="username" placeholder="3-30位字母数字下划线" required></label>
+        <label>邮箱（选填）<input name="email" type="email" autocomplete="email" placeholder="用于备注"></label>
+        <label>密码<input name="password" type="password" autocomplete="new-password" placeholder="至少6位" required></label>
+        <div class="form-error" id="registerErr"></div>
+        <button type="submit" class="btn primary block">注册并登录</button>
+      </form>
+
+      <div class="divider"><span>或</span></div>
+      <button id="demoBtn" class="btn ghost block">体验示例账号（只读体验，勿当真实数据）</button>
+      <p class="tip">示例数据仅用于功能测试，不代表你的真实物品与任务。</p>
+    </div>
+  </div>
+
+  <!-- 主应用 -->
+  <div id="appView" class="app hidden">
+    <header class="topbar">
+      <div class="brand small">
+        <div class="brand-mark">物</div>
+        <div><strong>物事管家</strong></div>
+      </div>
+      <nav class="nav">
+        <button class="nav-btn active" data-nav="overview">概览</button>
+        <button class="nav-btn" data-nav="items">物品</button>
+        <button class="nav-btn" data-nav="todos">任务</button>
+      </nav>
+      <div class="user-area">
+        <span id="userName" class="muted"></span>
+        <button id="logoutBtn" class="btn text">退出</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- 概览 -->
+      <section id="overview" class="page">
+        <h2>概览</h2>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-num" id="statItems">0</div><div class="stat-label">物品总数</div></div>
+          <div class="stat-card"><div class="stat-num" id="statToday">0</div><div class="stat-label">今日待办</div></div>
+          <div class="stat-card"><div class="stat-num" id="statPending">0</div><div class="stat-label">待办任务</div></div>
+          <div class="stat-card"><div class="stat-num" id="statTodos">0</div><div class="stat-label">任务总数</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>今日待办</h3><button class="btn" data-nav="todos">查看全部 →</button></div>
+          <div id="overviewToday" class="list"></div>
+        </div>
+      </section>
+
+      <!-- 物品 -->
+      <section id="items" class="page hidden">
+        <div class="page-head">
+          <h2>物品管理</h2>
+          <button class="btn primary" id="addItemBtn">+ 新增物品</button>
+        </div>
+        <div class="toolbar">
+          <input id="itemSearch" class="search" placeholder="搜索名称 / 位置 / 备注">
+          <select id="itemCatFilter"><option value="">全部分类</option></select>
+          <select id="itemStatusFilter"><option value="">全部状态</option></select>
+          <span class="spacer"></span>
+          <button id="selectAllBtn" class="btn text">全选</button>
+          <div id="batchBar" class="batch hidden">
+            <select id="batchAction">
+              <option value="set_category">改分类</option>
+              <option value="set_status">改状态</option>
+              <option value="delete">删除</option>
+            </select>
+            <select id="batchValue"></select>
+            <button id="batchApply" class="btn">应用</button>
+          </div>
+        </div>
+        <div id="itemList" class="grid"></div>
+        <div id="itemEmpty" class="empty hidden">暂无物品，点击「新增物品」开始整理。</div>
+      </section>
+
+      <!-- 任务 -->
+      <section id="todos" class="page hidden">
+        <div class="page-head">
+          <h2>任务管理</h2>
+          <button class="btn primary" id="addTodoBtn">+ 新增任务</button>
+        </div>
+        <div class="toolbar">
+          <div class="segmented">
+            <button class="seg active" data-view="today">今日</button>
+            <button class="seg" data-view="pending">待办</button>
+            <button class="seg" data-view="completed">已完成</button>
+            <button class="seg" data-view="all">全部</button>
+          </div>
+        </div>
+        <div id="todoList" class="list"></div>
+        <div id="todoEmpty" class="empty hidden">该视图下暂无任务。</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 物品表单弹窗 -->
+  <div id="itemModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h3 id="itemModalTitle">新增物品</h3><button class="btn text close-modal">✕</button></div>
+      <form id="itemForm" class="form-grid">
+        <label>名称 *<input name="name" required maxlength="120"></label>
+        <label>分类<select name="category" id="itemFormCat"></select></label>
+        <label>数量<input name="quantity" type="number" min="0" value="1"></label>
+        <label>状态<select name="status" id="itemFormStatus"></select></label>
+        <label class="full">存放位置<input name="location" maxlength="200" placeholder="如：书房 第二层抽屉"></label>
+        <label class="full">备注<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+        <div class="full">
+          <label class="sub-label">图片（最多9张）</label>
+          <div class="img-row">
+            <label class="upload-btn">+ 添加图片<input type="file" id="itemImages" accept="image/*" multiple hidden></label>
+            <div id="imgPreview" class="img-preview"></div>
+          </div>
+        </div>
+        <div class="form-error full" id="itemErr"></div>
+        <div class="form-actions full">
+          <button type="button" class="btn close-modal">取消</button>
+          <button type="submit" class="btn primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 任务表单弹窗 -->
+  <div id="todoModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><h3 id="todoModalTitle">新增任务</h3><button class="btn text close-modal">✕</button></div>
+      <form id="todoForm" class="form-grid">
+        <label class="full">标题 *<input name="title" required maxlength="160"></label>
+        <label>日期<input name="due_date" type="date"></label>
+        <label>优先级<select name="priority" id="todoFormPriority"></select></label>
+        <label>分类<select name="category" id="todoFormCat"></select></label>
+        <label class="full">备注<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+        <div class="form-error full" id="todoErr"></div>
+        <div class="form-actions full">
+          <button type="button" class="btn close-modal">取消</button>
+          <button type="submit" class="btn primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 冲突提示弹窗 -->
+  <div id="conflictModal" class="modal hidden">
+    <div class="modal-card small-card">
+      <div class="modal-head"><h3>数据冲突</h3></div>
+      <p class="muted" id="conflictMsg">该记录在另一台设备上被修改了。</p>
+      <div class="conflict-diff" id="conflictDiff"></div>
+      <div class="form-actions">
+        <button class="btn" id="conflictCancel">取消</button>
+        <button class="btn primary" id="conflictUseServer">使用服务器最新版本</button>
+        <button class="btn danger" id="conflictForce">强制覆盖</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
