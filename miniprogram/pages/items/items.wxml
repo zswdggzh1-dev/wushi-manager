@@ -7,10 +7,10 @@
 
     <view class="row filter-row">
       <picker mode="selector" range="{{categories}}" value="{{catIndex}}" bindchange="onCat">
-        <view class="filter-chip">{{catLabel}} ▾</view>
+        <view class="filter-chip">{{categories[catIndex]}} ▾</view>
       </picker>
       <picker mode="selector" range="{{statuses}}" value="{{statusIndex}}" bindchange="onStatus">
-        <view class="filter-chip">{{statusLabel}} ▾</view>
+        <view class="filter-chip">{{statuses[statusIndex]}} ▾</view>
       </picker>
     </view>
 
@@ -55,7 +55,7 @@
     <view class="row" style="gap:16rpx;margin-top:24rpx">
       <button class="btn" bindtap="closeConflict">取消</button>
       <button class="btn btn-primary" bindtap="useServer">用服务器版本</button>
-      <button class="btn btn-danger" bindtap="forceOverwrite">强制覆盖</button>
+      <button class="btn btn-danger" bindtap="forceOverwrite">确认保存本机内容</button>
     </view>
   </view>
 </view>

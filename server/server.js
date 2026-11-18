@@ -6,7 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const config = require('./config');
 const { db, hashPassword, verifyPassword } = require('./db');
-const { now, randomId, signJWT, readBody, requireUser, getToken } = require('./util');
+const { todayYmd, now, randomId, signJWT, readBody, requireUser, getToken } = require('./util');
 const sec = require('./security');
 
 const IS_PROD = config.CORS_ORIGINS[0] !== '*';
@@ -36,6 +36,7 @@ function corsHeaders(req) {
 
 function send(req, res, status, data, extraHeaders = {}, onDone) {
   const payload = JSON.stringify(data);
+  finishWrite(res, status, data);
   res.writeHead(status, Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
@@ -49,6 +50,7 @@ function fail(req, res, status, code, message, extraOrDone) {
   const extra = isDone ? {} : (extraOrDone || {});
   const payload = Object.assign({ ok: false, error: { code, message } }, extra);
   const body = JSON.stringify(payload);
+  finishWrite(res, status, payload);
   res.writeHead(status, Object.assign({
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
@@ -62,32 +64,52 @@ function fingerprint(method, scope, b) {
   return crypto.createHash('sha256').update(method + '|' + scope + '|' + JSON.stringify(b)).digest('hex');
 }
 
-// 幂等：同一个 (key, user, scope) 的写请求只执行一次，重复请求回放首次结果。
+// Business changes and their replay response commit together, before bytes leave the server.
+function finishWrite(res, status, payload) {
+  if (res.finishWrite) { const finish = res.finishWrite; res.finishWrite = null; finish(status, payload); }
+}
 function withIdempotency(req, res, user, scope, b, handler) {
+  return handler({ ok: (d, s) => ok(req, res, d, s), fail: (s, c, m) => fail(req, res, s, c, m) });
+}
+function transactionalWrite(req, res, url, b, user) {
   const key = req.headers['idempotency-key'];
-  if (!key) return handler({ ok: (d, s) => ok(req, res, d, s), fail: (s, c, m) => fail(req, res, s, c, m) });
-  const uid = user ? user.id : 0;
+  if (key && !/^[A-Za-z0-9_-]{1,100}$/.test(key)) return fail(req, res, 400, 'BAD_KEY', '请求标识无效');
+  const scope = req.method + ':' + url.pathname;
   const fp = fingerprint(req.method, scope, b);
-  const row = db.prepare('SELECT response, status, fingerprint FROM idempotency WHERE key = ? AND user_id = ? AND scope = ?').get(String(key), uid, scope);
-  if (row) {
-    if (row.fingerprint && row.fingerprint !== fp) {
-      return fail(req, res, 409, 'IDEMPOTENCY_CONFLICT', '相同请求标识不能用于不同操作');
+  db.exec('BEGIN IMMEDIATE');
+  res.finishWrite = (status, payload) => {
+    try {
+      if (status >= 200 && status < 300) {
+        if (key) db.prepare('INSERT INTO idempotency (key,user_id,scope,fingerprint,response,status) VALUES (?,?,?,?,?,?)')
+          .run(key, user.id, scope, fp, JSON.stringify(payload), status);
+        db.exec('COMMIT');
+      } else db.exec('ROLLBACK');
+    } catch (e) { try { db.exec('ROLLBACK'); } catch (_) {} throw e; }
+  };
+  if (key) {
+    const row = db.prepare('SELECT * FROM idempotency WHERE key=? AND user_id=? AND scope=?').get(key, user.id, scope);
+    if (row) {
+      db.exec('ROLLBACK'); res.finishWrite = null;
+      if (row.fingerprint !== fp) return fail(req, res, 409, 'IDEMPOTENCY_CONFLICT', '相同请求标识不能用于不同操作');
+      return send(req, res, row.status, JSON.parse(row.response), { 'X-Idempotent-Replay': '1' });
     }
-    return send(req, res, row.status, JSON.parse(row.response), { 'X-Idempotent-Replay': '1' });
   }
-  const iface = {
-    ok: (d, s = 200) => ok(req, res, d, s, (payload, status) => cache(payload, status)),
-    fail: (s, c, m) => fail(req, res, s, c, m),
-  };
-  const cache = (payload, status) => {
-    if (status >= 200 && status < 300) {
-      try {
-        db.prepare('INSERT OR REPLACE INTO idempotency (key, user_id, scope, fingerprint, response, status) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(String(key), uid, scope, fp, JSON.stringify(payload), status);
-      } catch (_) {}
-    }
-  };
-  return handler(iface);
+  return handleApi(req, res, url, b, user);
+}
+function checkedVersion(req, res, body, row, item = false) {
+  if (!Number.isInteger(body.version) || body.version < 1) {
+    fail(req, res, 400, 'VERSION_REQUIRED', '请刷新记录后再操作'); return false;
+  }
+  if (body.version !== row.version) {
+    fail(req, res, 409, 'VERSION_CONFLICT', '记录已被其他设备修改，请重新确认', { server: item ? itemRow(row) : row }); return false;
+  }
+  return true;
+}
+function ownedImages(uid, images) {
+  return images.every(raw => {
+    if (typeof raw !== 'string' || !/^\/uploads\/[A-Za-z0-9_.-]+$/.test(raw)) return false;
+    return !!db.prepare('SELECT name FROM uploads WHERE name=? AND user_id=?').get(raw.slice('/uploads/'.length), uid);
+  });
 }
 
 // ---------- 校验 ----------
@@ -107,7 +129,9 @@ function parseItemInput(b) {
 }
 function parseTodoInput(b) {
   let due = str(b.due_date, 20) || null;
-  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) due = null;
+  if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isFinite(Date.parse(due)) || new Date(due).toISOString().slice(0,10) !== due)) {
+    const e = new Error('日期无效'); e.code = 'BAD_DATE'; throw e;
+  }
   return {
     title: str(b.title, 160),
     due_date: due,
@@ -144,7 +168,7 @@ function authGuard(req, res) {
 
 // 签发 token 并登记服务端会话（退出可撤销）。
 function issueAuth(req, res, user, extra = {}) {
-  const token = signJWT({ uid: user.id, username: user.username });
+  const token = signJWT({ jti: randomId(), uid: user.id, username: user.username });
   sec.issueSession(token, user.id);
   return ok(req, res, Object.assign({ token, user }, extra));
 }
@@ -157,7 +181,7 @@ function authUser(req) {
   return u;
 }
 
-async function handleApi(req, res, url, b, user) {
+function handleApi(req, res, url, b, user) {
   const p = url.pathname;
   const m = req.method;
 
@@ -175,7 +199,7 @@ async function handleApi(req, res, url, b, user) {
       .run(username, email, hashPassword(password));
     const uid = Number(info.lastInsertRowid);
     guard.success();
-    return ok(req, res, { token: (() => { const t = signJWT({ uid, username }); sec.issueSession(t, uid); return t; })(), user: { id: uid, username, email } }, 201);
+    return ok(req, res, { token: (() => { const t = signJWT({ jti: randomId(), uid, username }); sec.issueSession(t, uid); return t; })(), user: { id: uid, username, email } }, 201);
   }
 
   if (p === '/api/auth/login' && m === 'POST') {
@@ -188,7 +212,7 @@ async function handleApi(req, res, url, b, user) {
       return fail(req, res, 401, 'BAD_CREDENTIALS', '账号或密码错误');
     }
     guard.success();
-    const token = signJWT({ uid: row.id, username: row.username });
+    const token = signJWT({ jti: randomId(), uid: row.id, username: row.username });
     sec.issueSession(token, row.id);
     return ok(req, res, { token, user: { id: row.id, username: row.username, email: row.email } });
   }
@@ -198,7 +222,7 @@ async function handleApi(req, res, url, b, user) {
     const row = db.prepare('SELECT * FROM users WHERE username = ?').get('demo');
     if (!row) { guard.failure(); return fail(req, res, 404, 'NO_DEMO', '示例账号不存在'); }
     guard.success();
-    const token = signJWT({ uid: row.id, username: row.username });
+    const token = signJWT({ jti: randomId(), uid: row.id, username: row.username });
     sec.issueSession(token, row.id);
     return ok(req, res, { token, user: { id: row.id, username: row.username, demo: true } });
   }
@@ -277,6 +301,7 @@ async function handleApi(req, res, url, b, user) {
     return withIdempotency(req, res, user, 'item:create', b, (R) => {
       const input = parseItemInput(b);
       if (!input.name) return R.fail(400, 'BAD_NAME', '请填写物品名称');
+      if (!ownedImages(uid, input.images)) return R.fail(403, 'BAD_IMAGE_OWNER', '图片不存在或不属于当前账号');
       const ts = now();
       const info = db.prepare(`INSERT INTO items (user_id, name, category, quantity, location, status, note, images, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -294,18 +319,19 @@ async function handleApi(req, res, url, b, user) {
     if (m === 'PUT') {
       const existing = db.prepare('SELECT * FROM items WHERE id = ? AND user_id = ?').get(id, uid);
       if (!existing) return fail(req, res, 404, 'NOT_FOUND', '物品不存在');
-      const clientVersion = Number(b.version);
-      if (Number.isFinite(clientVersion) && clientVersion !== existing.version) {
-        return fail(req, res, 409, 'VERSION_CONFLICT', '该物品已被其他设备修改', { server: itemRow(existing) });
-      }
+      if (!checkedVersion(req, res, b, existing, true)) return;
       const input = parseItemInput(b);
       if (!input.name) return fail(req, res, 400, 'BAD_NAME', '请填写物品名称');
+      if (!ownedImages(uid, input.images)) return fail(req, res, 403, 'BAD_IMAGE_OWNER', '图片不存在或不属于当前账号');
       const ts = now();
       db.prepare(`UPDATE items SET name=?, category=?, quantity=?, location=?, status=?, note=?, images=?, version=version+1, updated_at=? WHERE id=? AND user_id=?`)
         .run(input.name, input.category, input.quantity, input.location, input.status, input.note, JSON.stringify(input.images), ts, id, uid);
       return ok(req, res, itemRow(db.prepare('SELECT * FROM items WHERE id = ?').get(id)));
     }
     if (m === 'DELETE') {
+      const existing = db.prepare('SELECT * FROM items WHERE id=? AND user_id=?').get(id, uid);
+      if (!existing) return fail(req, res, 404, 'NOT_FOUND', '物品不存在');
+      if (!checkedVersion(req, res, b, existing, true)) return;
       const res0 = db.prepare('DELETE FROM items WHERE id = ? AND user_id = ?').run(id, uid);
       return res0.changes > 0 ? ok(req, res, { id }) : fail(req, res, 404, 'NOT_FOUND', '物品不存在');
     }
@@ -314,8 +340,16 @@ async function handleApi(req, res, url, b, user) {
   // 批量整理：批量修改分类 / 状态 / 批量删除
   if (p === '/api/items/batch' && m === 'POST') {
     const action = str(b.action, 30);
-    const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(n => Number.isInteger(n)) : [];
-    if (!ids.length) return fail(req, res, 400, 'NO_IDS', '请先选择物品');
+    const entries = b.entries;
+    if (!Array.isArray(entries) || entries.length < 1 || entries.length > 200 ||
+        entries.some(e => !e || !Number.isInteger(e.id) || e.id < 1) ||
+        new Set(entries.map(e => e.id)).size !== entries.length) return fail(req, res, 400, 'BAD_ENTRIES', '每批需包含1至200条不重复的记录及版本');
+    const ids = entries.map(e => e.id);
+    for (const entry of entries) {
+      const row = db.prepare('SELECT * FROM items WHERE id=? AND user_id=?').get(entry.id, uid);
+      if (!row) return fail(req, res, 404, 'NOT_FOUND', '所选物品不存在');
+      if (!checkedVersion(req, res, entry, row, true)) return;
+    }
     const marks = ids.map(() => '?').join(',');
     if (action === 'set_category') {
       const category = oneOf(str(b.value), config.ITEM_CATEGORIES, '');
@@ -327,6 +361,9 @@ async function handleApi(req, res, url, b, user) {
       if (!status) return fail(req, res, 400, 'BAD_VALUE', '状态无效');
       db.prepare(`UPDATE items SET status=?, version=version+1, updated_at=? WHERE user_id=? AND id IN (${marks})`)
         .run(status, now(), uid, ...ids);
+    } else if (action === 'set_location') {
+      if (typeof b.value !== 'string' || b.value.length > 200) return fail(req, res, 400, 'BAD_VALUE', '位置最多200字');
+      db.prepare(`UPDATE items SET location=?,version=version+1,updated_at=? WHERE user_id=? AND id IN (${marks})`).run(b.value.trim(), now(), uid, ...ids);
     } else if (action === 'delete') {
       db.prepare(`DELETE FROM items WHERE user_id=? AND id IN (${marks})`).run(uid, ...ids);
     } else {
@@ -339,7 +376,7 @@ async function handleApi(req, res, url, b, user) {
   if (p === '/api/todos' && m === 'GET') {
     const view = url.searchParams.get('view') || 'all';
     let rows = db.prepare('SELECT * FROM todos WHERE user_id = ?').all(uid);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayYmd();
     if (view === 'today') rows = rows.filter(r => !r.completed && r.due_date === today);
     else if (view === 'pending') rows = rows.filter(r => !r.completed);
     else if (view === 'completed') rows = rows.filter(r => !!r.completed);
@@ -363,8 +400,9 @@ async function handleApi(req, res, url, b, user) {
   const sub = p.match(/^\/api\/todos\/(\d+)\/(complete|restore)$/);
   if (sub && m === 'POST') {
     const tid = Number(sub[1]);
-    const row = db.prepare('SELECT id FROM todos WHERE id = ? AND user_id = ?').get(tid, uid);
+    const row = db.prepare('SELECT * FROM todos WHERE id = ? AND user_id = ?').get(tid, uid);
     if (!row) return fail(req, res, 404, 'NOT_FOUND', '任务不存在');
+    if (!checkedVersion(req, res, b, row)) return;
     const ts = now();
     if (sub[2] === 'complete') {
       db.prepare('UPDATE todos SET completed=1, completed_at=?, version=version+1, updated_at=? WHERE id=? AND user_id=?')
@@ -381,10 +419,7 @@ async function handleApi(req, res, url, b, user) {
     const existing = db.prepare('SELECT * FROM todos WHERE id = ? AND user_id = ?').get(id, uid);
     if (!existing) return fail(req, res, 404, 'NOT_FOUND', '任务不存在');
     if (m === 'PUT') {
-      const clientVersion = Number(b.version);
-      if (Number.isFinite(clientVersion) && clientVersion !== existing.version) {
-        return fail(req, res, 409, 'VERSION_CONFLICT', '该任务已被其他设备修改', { server: existing });
-      }
+      if (!checkedVersion(req, res, b, existing)) return;
       const input = parseTodoInput(b);
       if (!input.title) return fail(req, res, 400, 'BAD_TITLE', '请填写任务标题');
       db.prepare('UPDATE todos SET title=?, due_date=?, priority=?, category=?, note=?, version=version+1, updated_at=? WHERE id=? AND user_id=?')
@@ -392,6 +427,7 @@ async function handleApi(req, res, url, b, user) {
       return ok(req, res, db.prepare('SELECT * FROM todos WHERE id = ?').get(id));
     }
     if (m === 'DELETE') {
+      if (!checkedVersion(req, res, b, existing)) return;
       db.prepare('DELETE FROM todos WHERE id = ? AND user_id = ?').run(id, uid);
       return ok(req, res, { id });
     }
@@ -399,7 +435,7 @@ async function handleApi(req, res, url, b, user) {
 
   // ===== 概览 =====
   if (p === '/api/summary' && m === 'GET') {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayYmd();
     const itemCount = db.prepare('SELECT COUNT(*) c FROM items WHERE user_id = ?').get(uid).c;
     const todoTotal = db.prepare('SELECT COUNT(*) c FROM todos WHERE user_id = ?').get(uid).c;
     const todoPending = db.prepare('SELECT COUNT(*) c FROM todos WHERE user_id = ? AND completed = 0').get(uid).c;
@@ -411,22 +447,27 @@ async function handleApi(req, res, url, b, user) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({}, corsHeaders(req), SECURITY_HEADERS)); return res.end(); }
-  if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
-  if (url.pathname === '/api/health' && req.method === 'GET') {
-    const body = JSON.stringify({ ok: true });
-    res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store' }, SECURITY_HEADERS, corsHeaders(req)));
-    return res.end(body);
-  }
   try {
+    const url = new URL(req.url, 'http://localhost');
+    // Decode here, inside the error boundary, before any static-file dispatch.
+    decodeURIComponent(url.pathname);
+    if (req.method === 'OPTIONS') { res.writeHead(204, Object.assign({}, corsHeaders(req), SECURITY_HEADERS)); return res.end(); }
+    if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
+    if (url.pathname === '/api/health' && req.method === 'GET') return send(req, res, 200, { ok: true });
     let b = {};
-    if (['POST', 'PUT', 'PATCH'].includes(req.method)) b = await readBody(req);
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) b = await readBody(req);
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return fail(req, res, 400, 'BAD_BODY', '请求需为JSON对象');
     const user = authUser(req);
-    await handleApi(req, res, url, b, user);
+    if (user && ['POST','PUT','PATCH','DELETE'].includes(req.method) && /^\/api\/(items|todos)(?:\/|$)/.test(url.pathname)) {
+      return transactionalWrite(req, res, url, b, user);
+    }
+    return handleApi(req, res, url, b, user);
   } catch (err) {
+    if (res.finishWrite) { res.finishWrite = null; try { db.exec('ROLLBACK'); } catch (_) {} }
     const code = (err && err.code) || 'INTERNAL';
     if (!res.headersSent) {
+      if (err instanceof URIError || code === 'ERR_INVALID_URL') return fail(req, res, 400, 'BAD_URL', '网址格式错误');
+      if (code === 'BAD_DATE') return fail(req, res, 400, 'BAD_DATE', '日期无效');
       if (code === 'BAD_JSON') return fail(req, res, 400, 'BAD_JSON', '请求体不是合法 JSON');
       if (code === 'BODY_TOO_LARGE') return fail(req, res, 413, 'BODY_TOO_LARGE', '请求体过大');
       console.error('[server error]', code, err && err.message);
@@ -466,7 +507,7 @@ function serveStatic(req, res, url) {
   }
   const safe = path.normalize(p).replace(/^(\.\.[/\\])+/, '');
   const file = path.join(WEB_DIR, safe);
-  if (!file.startsWith(WEB_DIR)) return fail(req, res, 403, 'FORBIDDEN', '禁止访问');
+  if (!file.startsWith(WEB_DIR + path.sep)) return fail(req, res, 403, 'FORBIDDEN', '禁止访问');
   streamFile(req, res, file);
 }
 function streamFile(req, res, file, extra = {}) {

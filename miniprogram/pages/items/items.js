@@ -9,7 +9,14 @@ Page({
     conflict: null,
   },
 
-  onShow() { this.bootstrap(); },
+  onShow() {
+    this._visible = true; this.bootstrap(); clearInterval(this._syncTimer);
+    this._syncTimer = setInterval(() => {
+      if (this._visible && api.getToken() && !this.data.formVisible && !this.data.conflict && !this._mutating && !this.data.loading) this.loadItems();
+    }, 5000);
+  },
+  onHide() { this._visible = false; clearInterval(this._syncTimer); },
+  onUnload() { this.onHide(); },
 
   async bootstrap() {
     let meta = getApp().globalData.meta;
@@ -20,17 +27,20 @@ Page({
 
     if (!api.getToken()) { this.setData({ loggedIn: false, loading: false }); return; }
     const me = await api.me();
-    if (!me.ok) { api.setToken(''); this.setData({ loggedIn: false, loading: false }); return; }
+    if (!me.ok) { if (me.status === 401) this.setData({loggedIn: false, loading: false}); return; }
     this.setData({ loggedIn: true });
     await this.loadItems();
   },
 
   async loadItems() {
+    const requestId = this._loadId = (this._loadId || 0) + 1;
+    const token = api.getToken();
     this.setData({ loading: true });
     const params = { q: this.data.keyword.trim() };
     if (this.data.catIndex > 0) params.category = this.data.categories[this.data.catIndex];
     if (this.data.statusIndex > 0) params.status = this.data.statuses[this.data.statusIndex];
     const r = await api.items(params);
+    if (requestId !== this._loadId || token !== api.getToken() || !this._visible) return;
     this.setData({ loading: false });
     if (r.ok) {
       const items = r.data;
@@ -41,7 +51,7 @@ Page({
           it.displayImage = '';
         }
       }));
-      this.setData({ items });
+      if (requestId === this._loadId && token === api.getToken() && this._visible) this.setData({ items });
     }
     else if (r.status === 401) this.setData({ loggedIn: false });
     else wx.showToast({ title: (r.error && r.error.message) || '加载失败', icon: 'none' });
@@ -63,26 +73,32 @@ Page({
   onConflict(e) {
     this.setData({ formVisible: false, conflict: { local: e.detail.local, server: e.detail.server, item: this.data.editingItem } });
   },
-  closeConflict() { this.setData({ conflict: null }); },
-  useServer() { this.setData({ conflict: null }); this.loadItems(); wx.showToast({ title: '已保留服务器版本' }); },
+  closeConflict() {
+    const c = this.data.conflict; if (!c || this._mutating) return;
+    this.setData({editingItem: {...this.data.editingItem, ...c.local}, conflict: null, formVisible: true});
+  },
+  useServer() { if (this._mutating) return; this.setData({ conflict: null }); this.loadItems(); wx.showToast({ title: '已保留服务器版本' }); },
   async forceOverwrite() {
     const c = this.data.conflict;
-    if (!c) return;
+    if (!c || !c.server || this._mutating) return;
+    this._mutating = true;
     const payload = Object.assign({}, c.local);
-    payload.version = c.item.version;
+    payload.version = c.server.version;
     const r = await api.itemUpdate(c.item.id, payload);
-    this.setData({ conflict: null });
-    if (r.ok) { wx.showToast({ title: '已覆盖' }); this.loadItems(); }
-    else wx.showToast({ title: (r.error && r.error.message) || '覆盖失败', icon: 'none' });
+    this._mutating = false;
+    if (r.ok) { this.setData({conflict: null}); wx.showToast({title: '已保存'}); this.loadItems(); }
+    else { if (r.server) this.setData({'conflict.server': r.server}); wx.showToast({title: (r.error && r.error.message) || '保存失败，草稿已保留', icon: 'none'}); }
   },
 
   removeItem(e) {
     const id = Number(e.currentTarget.dataset.id);
+    const item = this.data.items.find(x => x.id === id);
+    if (!item) return;
     wx.showModal({
       title: '删除物品', content: '确认删除这件物品？不可撤销。',
       success: async (res) => {
         if (!res.confirm) return;
-        const r = await api.itemDelete(id);
+        const r = await api.itemDelete(id, item.version);
         if (r.ok) { wx.showToast({ title: '已删除' }); this.loadItems(); }
         else wx.showToast({ title: (r.error && r.error.message) || '删除失败', icon: 'none' });
       },

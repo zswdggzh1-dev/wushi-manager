@@ -68,25 +68,25 @@ async function req(p, o = {}) {
   ok('网页编辑物品', r.j.ok && r.j.data.name.includes('改'));
 
   // 批量整理
-  r = await req('/api/items/batch', { method: 'POST', token, body: { action: 'set_category', ids: [iid], value: '文具图书' }});
+  r = await req('/api/items/batch', { method: 'POST', token, body: { action: 'set_category', entries: [{id:iid,version:2}], value: '文具图书' }});
   ok('网页批量整理', r.j.ok && r.j.data.affected === 1);
 
   // 删除物品
-  r = await req(`/api/items/${iid}`, { method: 'DELETE', token });
+  r = await req(`/api/items/${iid}`, { method: 'DELETE', token, body:{version:3} });
   ok('网页删除物品', r.j.ok);
 
   // 任务视图与操作
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: process.env.APP_TIMEZONE || 'Asia/Shanghai', year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   r = await req('/api/todos', { method: 'POST', token, idem: 'webflow-todo-' + Date.now(), body: { title: '网页流程任务', due_date: today, priority: '高', category: '工作事务', note: '' }});
   ok('网页新增任务', r.status === 201);
   const tid = r.j.data.id;
   r = await req('/api/todos?view=today', { token });
   ok('今日视图', r.j.data.some(t => t.id === tid));
-  r = await req(`/api/todos/${tid}/complete`, { method: 'POST', token });
+  r = await req(`/api/todos/${tid}/complete`, { method: 'POST', token, body:{version:1} });
   ok('完成任务', r.j.data.completed === 1);
-  r = await req(`/api/todos/${tid}/restore`, { method: 'POST', token });
+  r = await req(`/api/todos/${tid}/restore`, { method: 'POST', token, body:{version:2} });
   ok('恢复任务', r.j.data.completed === 0);
-  r = await req(`/api/todos/${tid}`, { method: 'DELETE', token });
+  r = await req(`/api/todos/${tid}`, { method: 'DELETE', token, body:{version:3} });
   ok('删除任务', r.j.ok);
 
   console.log(out.join('\n'));

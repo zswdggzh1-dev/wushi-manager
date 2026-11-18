@@ -9,17 +9,27 @@ Page({
   },
 
   onShow() {
-    this.refresh();
+    this.refresh(); clearInterval(this._syncTimer);
+    this._syncTimer = setInterval(() => this.refresh(), 5000);
   },
+  onHide() { clearInterval(this._syncTimer); },
+  onUnload() { this.onHide(); },
 
   async refresh() {
-    if (!api.getToken()) { this.setData({ loggedIn: false }); return; }
-    const me = await api.me();
-    if (!me.ok) { api.setToken(''); this.setData({ loggedIn: false }); return; }
-    this.setData({ loggedIn: true, username: me.data.username || '用户' });
-    const [sum, todos] = await Promise.all([api.summary(), api.todos('today')]);
-    if (sum.ok) this.setData({ summary: sum.data });
-    if (todos.ok) this.setData({ todayTodos: todos.data });
+    if (this._refreshing) return;
+    this._refreshing = true;
+    const token = api.getToken();
+    try {
+      if (!token) { this.setData({ loggedIn: false, todayTodos: [] }); return; }
+      const me = await api.me();
+      if (token !== api.getToken()) return;
+      if (!me.ok) { if (me.status === 401) this.setData({loggedIn: false, todayTodos: []}); return; }
+      this.setData({ loggedIn: true, username: me.data.username || '用户' });
+      const [sum, todos] = await Promise.all([api.summary(), api.todos('today')]);
+      if (token !== api.getToken()) return;
+      if (sum.ok) this.setData({ summary: sum.data });
+      if (todos.ok) this.setData({ todayTodos: todos.data });
+    } finally { this._refreshing = false; }
   },
 
   goMe() { wx.switchTab({ url: '/pages/me/me' }); },

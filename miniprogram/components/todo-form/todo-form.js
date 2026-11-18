@@ -30,13 +30,14 @@ Component({
     },
   },
   methods: {
-    onClose() { this.triggerEvent('close'); },
+    onClose() { if (!this.data.saving) this.triggerEvent('close'); },
     onField(e) { this.setData({ ['form.' + e.currentTarget.dataset.k]: e.detail.value }); },
     onDate(e) { this.setData({ 'form.due_date': e.detail.value }); },
     onCat(e) { const i = Number(e.detail.value); this.setData({ catIndex: i, 'form.category': this.data.categories[i] }); },
     onPrio(e) { const i = Number(e.detail.value); this.setData({ prioIndex: i, 'form.priority': this.data.priorities[i] }); },
 
     async onSave() {
+      if (this.data.saving) return;
       const f = this.data.form;
       if (!f.title || !f.title.trim()) { this.setData({ error: '请填写标题' }); return; }
       this.setData({ error: '', saving: true });

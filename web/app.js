@@ -10,6 +10,8 @@ const S = {
   selected: new Set(),
   currentItemId: null,
   currentTodoId: null,
+  currentItemVersion: null, currentTodoVersion: null,
+  itemSaving: false, todoSaving: false, uploading: false,
   itemImages: [],
   todoView: 'today',
   pendingConflict: null,
@@ -51,14 +53,24 @@ function toast(msg) {
 
 // ===== API 封装 =====
 function newIdem() { return 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10); }
+const reliable = createReliableWrites({
+  load: () => JSON.parse(localStorage.getItem('wb_pending_writes') || '{}'),
+  save: value => localStorage.setItem('wb_pending_writes', JSON.stringify(value)),
+}, newIdem);
 async function api(path, { method = 'GET', body, idem } = {}) {
+  if (!idem && method !== 'GET' && /^\/api\/(items|todos)(?:\/|$)/.test(path)) {
+    return reliable.run(S.token + '|' + method + path, body, key => api(path, {method, body, idem: key}));
+  }
   const headers = { 'Content-Type': 'application/json' };
-  if (S.token) headers['Authorization'] = 'Bearer ' + S.token;
+  const token = S.token;
+  if (token) headers['Authorization'] = 'Bearer ' + token;
   if (idem) headers['Idempotency-Key'] = idem;
-  const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  let j; try { j = await r.json(); } catch (_) { j = { ok: false, error: { message: '网络异常' } }; }
-  if (r.status === 401 && S.token) { onLoggedOut('登录已失效，请重新登录'); }
-  return { status: r.status, ...j };
+  try {
+    const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    let j; try { j = await r.json(); } catch (_) { return {status: 0, ok: false, error: {message: '响应中断，请保持内容不变并重试'}}; }
+    if (r.status === 401 && S.token && token === S.token) onLoggedOut('登录已失效，请重新登录');
+    return { status: r.status, ...j };
+  } catch (_) { return {status: 0, ok: false, error: {message: '网络中断，草稿已保留，请重试'}}; }
 }
 
 // ===== 登录 =====
@@ -89,6 +101,10 @@ function showApp(user) {
   refreshAll();
 }
 function onLoggedOut(msg) {
+  reliable.reset();
+  $$('.modal').forEach(el => el.classList.add('hidden'));
+  ['itemModal','todoModal','conflictModal'].forEach(id => $('#'+id).classList.add('hidden'));
+  S.pendingConflict = null; S.selected.clear();
   S.token = ''; S.user = null; S.items = []; S.todos = []; S.imageTickets = {};
   localStorage.removeItem('wb_token');
   $('#appView').classList.add('hidden');
@@ -145,7 +161,10 @@ async function refreshAll() { await loadOverview(); await loadItems(); await loa
 
 // ===== 概览 =====
 async function loadOverview() {
+  const token = S.token;
+  const requestId = loadOverview.requestId = (loadOverview.requestId || 0) + 1;
   const [sum, todos] = await Promise.all([api('/api/summary'), api('/api/todos?view=today')]);
+  if (token !== S.token || requestId !== loadOverview.requestId) return;
   if (sum.ok) {
     $('#statItems').textContent = sum.data.items;
     $('#statToday').textContent = sum.data.today;
@@ -165,10 +184,13 @@ async function loadOverview() {
 
 // ===== 物品 =====
 async function loadItems() {
+  const token = S.token;
+  const requestId = loadItems.requestId = (loadItems.requestId || 0) + 1;
   const q = encodeURIComponent($('#itemSearch').value.trim());
   const cat = $('#itemCatFilter').value;
   const st = $('#itemStatusFilter').value;
-  const r = await api(`/api/items?q=${q}&category=${cat}&status=${st}`);
+  const r = await api(`/api/items?q=${q}&category=${encodeURIComponent(cat)}&status=${encodeURIComponent(st)}`);
+  if (token !== S.token || requestId !== loadItems.requestId) return;
   if (!r.ok) return;
   S.items = r.data;
   S.selected.clear();
@@ -180,7 +202,7 @@ function renderItems() {
   box.innerHTML = S.items.map(it => {
     const img = it.images && it.images[0];
     return `<div class="item-card" data-id="${it.id}">
-      <input type="checkbox" class="check" data-sel="${it.id}">
+      <input type="checkbox" class="check" data-sel="${it.id}" ${S.selected.has(it.id) ? 'checked' : ''}>
       <div class="item-thumb">${img ? `<img data-imgsrc="${esc(img)}" alt="">` : '<span class="ph">📦</span>'}</div>
       <div class="item-title" style="padding-left:26px">${esc(it.name)}</div>
       <div class="item-meta">
@@ -222,23 +244,28 @@ $('#batchAction').addEventListener('change', (e) => {
   const a = e.target.value;
   if (a === 'set_category') fillSelect($('#batchValue'), S.meta.item_categories);
   else if (a === 'set_status') fillSelect($('#batchValue'), S.meta.item_statuses);
+  else if (a === 'set_location') { $('#batchValue').innerHTML = '<option value="">点击应用后输入位置</option>'; }
   else { $('#batchValue').innerHTML = '<option value="delete">确认删除选中项</option>'; }
   $('#batchValue').dataset.mode = a;
 });
 $('#batchApply').addEventListener('click', async () => {
   if (!S.selected.size) return;
   const action = $('#batchAction').value;
-  const value = $('#batchValue').dataset.mode === 'delete' ? 'delete' : $('#batchValue').value;
+  let value = $('#batchValue').dataset.mode === 'delete' ? 'delete' : $('#batchValue').value;
   if (action === 'delete' && !confirm(`确认删除选中的 ${S.selected.size} 件物品？此操作不可撤销。`)) return;
-  const r = await api('/api/items/batch', { method: 'POST', body: { action, ids: [...S.selected], value } });
+  if (action === 'set_location') { value = prompt('输入所选物品的新位置（留空可清空位置）'); if (value === null) return; }
+  const entries = S.items.filter(x => S.selected.has(x.id)).map(x => ({id: x.id, version: x.version}));
+  const r = await api('/api/items/batch', { method: 'POST', body: { action, entries, value } });
   if (r.ok) { toast(`已整理 ${r.data.affected} 件物品`); S.selected.clear(); loadItems(); }
   else toast(r.error?.message || '操作失败');
 });
 
 // 物品表单
 function openItemModal(item) {
+  if (S.itemSaving || S.uploading) return;
   const editing = !!item;
   S.currentItemId = editing ? item.id : null;
+  S.currentItemVersion = editing ? item.version : null;
   S.itemImages = editing && item.images ? [...item.images] : [];
   $('#itemModalTitle').textContent = editing ? '编辑物品' : '新增物品';
   const f = $('#itemForm');
@@ -254,19 +281,23 @@ function openItemModal(item) {
   $('#itemModal').classList.remove('hidden');
 }
 $('#addItemBtn').addEventListener('click', () => openItemModal(null));
-$$('#itemModal .close-modal').forEach(b => b.addEventListener('click', () => $('#itemModal').classList.add('hidden')));
+$$('#itemModal .close-modal').forEach(b => b.addEventListener('click', () => { if (!S.itemSaving && !S.uploading) $('#itemModal').classList.add('hidden'); }));
 
 $('#itemImages').addEventListener('change', async (e) => {
+  if (S.uploading || S.itemSaving) return;
+  S.uploading = true;
   const files = Array.from(e.target.files || []);
   for (const file of files) {
     if (S.itemImages.length >= 9) { toast('最多9张图片'); break; }
     if (file.size > 2 * 1024 * 1024) { toast('单张图片不能超过2MB'); continue; }
-    const dataUrl = await fileToDataUrl(file);
+    let dataUrl;
+    try { dataUrl = await fileToDataUrl(file); } catch (_) { toast('图片读取失败'); continue; }
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     const r = await api('/api/upload', { method: 'POST', body: { data: dataUrl, ext } });
     if (r.ok) S.itemImages.push(r.data.url);
     else toast('图片上传失败：' + (r.error?.message || ''));
   }
+  S.uploading = false;
   e.target.value = '';
   renderImgPreview();
 });
@@ -291,19 +322,23 @@ function renderImgPreview() {
 
 $('#itemForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (S.itemSaving || S.uploading) return;
   const f = e.target;
   const body = {
     name: f.name.value.trim(), category: f.category.value, quantity: Number(f.quantity.value),
     location: f.location.value.trim(), status: f.status.value, note: f.note.value.trim(), images: S.itemImages,
   };
   if (!body.name) { $('#itemErr').textContent = '请填写名称'; return; }
+  S.itemSaving = true;
+  const saveButton = e.target.querySelector('[type=submit]'); if (saveButton) saveButton.disabled = true;
   let r;
   if (S.currentItemId) {
-    body.version = S.items.find(i => i.id === S.currentItemId)?.version;
+    body.version = S.currentItemVersion;
     r = await api(`/api/items/${S.currentItemId}`, { method: 'PUT', body });
   } else {
-    r = await api('/api/items', { method: 'POST', body, idem: newIdem() });
+    r = await api('/api/items', { method: 'POST', body });
   }
+  S.itemSaving = false; if (saveButton) saveButton.disabled = false;
   if (r.ok) {
     $('#itemModal').classList.add('hidden');
     toast(S.currentItemId ? '已保存修改' : '已新增物品');
@@ -311,7 +346,7 @@ $('#itemForm').addEventListener('submit', async (e) => {
   } else if (r.status === 409) {
     $('#itemModal').classList.add('hidden');
     showConflict('物品', body, r.error.message, r.server, async (forceBody) => {
-      forceBody.version = S.items.find(i => i.id === S.currentItemId)?.version;
+      forceBody.version = S.pendingConflict.server.version;
       const rr = await api(`/api/items/${S.currentItemId}`, { method: 'PUT', body: forceBody });
       return rr;
     });
@@ -322,14 +357,18 @@ $('#itemForm').addEventListener('submit', async (e) => {
 
 async function deleteItem(id) {
   if (!confirm('确认删除这件物品？此操作不可撤销。')) return;
-  const r = await api(`/api/items/${id}`, { method: 'DELETE' });
+  const version = S.items.find(x => x.id === id)?.version;
+  const r = await api(`/api/items/${id}`, { method: 'DELETE', body: {version} });
   if (r.ok) { toast('已删除'); loadItems(); loadOverview(); }
   else toast(r.error?.message || '删除失败');
 }
 
 // ===== 任务 =====
 async function loadTodos() {
+  const token = S.token;
+  const requestId = loadTodos.requestId = (loadTodos.requestId || 0) + 1;
   const r = await api(`/api/todos?view=${S.todoView}`);
+  if (token !== S.token || requestId !== loadTodos.requestId) return;
   if (!r.ok) return;
   S.todos = r.data;
   renderTodos();
@@ -359,19 +398,24 @@ function renderTodos() {
 
   $$('[data-todo]', box).forEach(c => c.addEventListener('change', async () => {
     const t = S.todos.find(x => x.id === Number(c.dataset.todo));
-    const r = await api(`/api/todos/${t.id}/${c.checked ? 'complete' : 'restore'}`, { method: 'POST' });
+    const r = await api(`/api/todos/${t.id}/${c.checked ? 'complete' : 'restore'}`, { method: 'POST', body: {version: t.version} });
     if (r.ok) { loadTodos(); loadOverview(); }
     else toast(r.error?.message || '操作失败');
   }));
   $$('[data-restore]', box).forEach(b => b.addEventListener('click', async () => {
-    const r = await api(`/api/todos/${b.dataset.restore}/restore`, { method: 'POST' });
+    const t = S.todos.find(x => x.id === Number(b.dataset.restore));
+    if (!t) return;
+    const r = await api(`/api/todos/${b.dataset.restore}/restore`, { method: 'POST', body: {version: t.version} });
     if (r.ok) { loadTodos(); loadOverview(); }
+    else { toast(r.error?.message || '操作失败'); loadTodos(); }
   }));
   $$('[data-tedit]', box).forEach(b => b.addEventListener('click', () => openTodoModal(S.todos.find(t => t.id === Number(b.dataset.tedit)))));
   $$('[data-tdel]', box).forEach(b => b.addEventListener('click', async () => {
     if (!confirm('确认删除该任务？')) return;
-    const r = await api(`/api/todos/${b.dataset.tdel}`, { method: 'DELETE' });
+    const t = S.todos.find(x => x.id === Number(b.dataset.tdel));
+    const r = await api(`/api/todos/${t.id}`, { method: 'DELETE', body: {version: t.version} });
     if (r.ok) { loadTodos(); loadOverview(); }
+    else { toast(r.error?.message || '操作失败'); loadTodos(); }
   }));
 }
 $$('.seg').forEach(b => b.addEventListener('click', () => {
@@ -382,8 +426,10 @@ $$('.seg').forEach(b => b.addEventListener('click', () => {
 }));
 
 function openTodoModal(todo) {
+  if (S.todoSaving) return;
   const editing = !!todo;
   S.currentTodoId = editing ? todo.id : null;
+  S.currentTodoVersion = editing ? todo.version : null;
   $('#todoModalTitle').textContent = editing ? '编辑任务' : '新增任务';
   const f = $('#todoForm'); f.reset();
   if (editing) {
@@ -394,19 +440,23 @@ function openTodoModal(todo) {
   $('#todoModal').classList.remove('hidden');
 }
 $('#addTodoBtn').addEventListener('click', () => openTodoModal(null));
-$$('#todoModal .close-modal').forEach(b => b.addEventListener('click', () => $('#todoModal').classList.add('hidden')));
+$$('#todoModal .close-modal').forEach(b => b.addEventListener('click', () => { if (!S.todoSaving) $('#todoModal').classList.add('hidden'); }));
 $('#todoForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (S.todoSaving) return;
   const f = e.target;
   const body = { title: f.title.value.trim(), due_date: f.due_date.value, priority: f.priority.value, category: f.category.value, note: f.note.value.trim() };
   if (!body.title) { $('#todoErr').textContent = '请填写标题'; return; }
+  S.todoSaving = true;
+  const saveButton = e.target.querySelector('[type=submit]'); if (saveButton) saveButton.disabled = true;
   let r;
   if (S.currentTodoId) {
-    body.version = S.todos.find(t => t.id === S.currentTodoId)?.version;
+    body.version = S.currentTodoVersion;
     r = await api(`/api/todos/${S.currentTodoId}`, { method: 'PUT', body });
   } else {
-    r = await api('/api/todos', { method: 'POST', body, idem: newIdem() });
+    r = await api('/api/todos', { method: 'POST', body });
   }
+  S.todoSaving = false; if (saveButton) saveButton.disabled = false;
   if (r.ok) {
     $('#todoModal').classList.add('hidden');
     toast(S.currentTodoId ? '已保存修改' : '已新增任务');
@@ -414,7 +464,7 @@ $('#todoForm').addEventListener('submit', async (e) => {
   } else if (r.status === 409) {
     $('#todoModal').classList.add('hidden');
     showConflict('任务', body, r.error.message, r.server, async (forceBody) => {
-      forceBody.version = S.todos.find(t => t.id === S.currentTodoId)?.version;
+      forceBody.version = S.pendingConflict.server.version;
       return await api(`/api/todos/${S.currentTodoId}`, { method: 'PUT', body: forceBody });
     });
   } else {
@@ -424,7 +474,7 @@ $('#todoForm').addEventListener('submit', async (e) => {
 
 // ===== 冲突处理 =====
 function showConflict(kind, localBody, message, server, saveFn) {
-  S.pendingConflict = { localBody, server, saveFn };
+  S.pendingConflict = { kind, localBody, server, saveFn };
   $('#conflictMsg').textContent = `这条${kind}在另一台设备上被修改了。你可以查看差异后选择如何处理。`;
   const fields = kind === '物品'
     ? [['名称','name'],['分类','category'],['数量','quantity'],['位置','location'],['状态','status'],['备注','note']]
@@ -435,14 +485,17 @@ function showConflict(kind, localBody, message, server, saveFn) {
   $('#conflictModal').classList.remove('hidden');
 }
 function closeConflict() { $('#conflictModal').classList.add('hidden'); S.pendingConflict = null; }
-$('#conflictCancel').addEventListener('click', closeConflict);
+$('#conflictCancel').addEventListener('click', () => {
+  const kind = S.pendingConflict?.kind; closeConflict();
+  if (kind) $(kind === '物品' ? '#itemModal' : '#todoModal').classList.remove('hidden');
+});
 $('#conflictUseServer').addEventListener('click', () => { closeConflict(); toast('已保留服务器版本'); refreshCurrent(); });
 $('#conflictForce').addEventListener('click', async () => {
   const pc = S.pendingConflict; if (!pc) return;
-  const r = await pc.saveFn(pc.localBody);
-  closeConflict();
-  if (r.ok) { toast('已用本机版本覆盖'); refreshCurrent(); }
-  else toast(r.error?.message || '覆盖失败');
+  const button = $('#conflictForce'); if (button.disabled) return; button.disabled = true;
+  const r = await pc.saveFn(pc.localBody); button.disabled = false;
+  if (r.ok) { closeConflict(); toast('已保存确认的版本'); refreshCurrent(); }
+  else { if (r.server) showConflict(pc.kind, pc.localBody, r.error?.message, r.server, pc.saveFn); toast(r.error?.message || '保存失败，草稿已保留'); }
 });
 function refreshCurrent() {
   if (!$('#items').classList.contains('hidden')) loadItems();
@@ -462,3 +515,18 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
     if (r.ok) showApp(r.data); else onLoggedOut();
   }
 })();
+
+// Poll only the visible list. Never refresh a draft, selection or conflict dialog.
+let syncing = false;
+async function autoSync() {
+  if (syncing || !S.token || document.hidden || S.selected.size || S.pendingConflict || S.itemSaving || S.todoSaving || S.uploading) return;
+  if (!$('#itemModal').classList.contains('hidden') || !$('#todoModal').classList.contains('hidden')) return;
+  syncing = true;
+  try {
+    if (!$('#items').classList.contains('hidden')) await loadItems();
+    else if (!$('#todos').classList.contains('hidden')) await loadTodos();
+    else await loadOverview();
+  } finally { syncing = false; }
+}
+setInterval(autoSync, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(); });

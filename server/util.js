@@ -3,6 +3,10 @@
 const crypto = require('node:crypto');
 const config = require('./config');
 
+function todayYmd(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: config.APP_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
 function now() {
   return new Date().toISOString();
 }
@@ -106,6 +110,6 @@ function requireUser(req) {
 }
 
 module.exports = {
-  now, randomId, signJWT, verifyJWT, send, ok, fail,
+  todayYmd, now, randomId, signJWT, verifyJWT, send, ok, fail,
   readBody, getToken, requireUser, parseCookies,
 };

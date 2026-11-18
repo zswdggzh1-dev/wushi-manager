@@ -8,21 +8,31 @@ Page({
     conflict: null,
   },
 
-  onShow() { this.bootstrap(); },
+  onShow() {
+    this._visible = true; this.bootstrap(); clearInterval(this._syncTimer);
+    this._syncTimer = setInterval(() => {
+      if (this._visible && api.getToken() && !this.data.formVisible && !this.data.conflict && !this._mutating && !this.data.loading) this.loadTodos();
+    }, 5000);
+  },
+  onHide() { this._visible = false; clearInterval(this._syncTimer); },
+  onUnload() { this.onHide(); },
 
   async bootstrap() {
     let meta = getApp().globalData.meta;
     if (!meta) { await getApp().loadMeta(); }
     if (!api.getToken()) { this.setData({ loggedIn: false, loading: false }); return; }
     const me = await api.me();
-    if (!me.ok) { api.setToken(''); this.setData({ loggedIn: false, loading: false }); return; }
+    if (!me.ok) { if (me.status === 401) this.setData({loggedIn: false, loading: false}); return; }
     this.setData({ loggedIn: true });
     await this.loadTodos();
   },
 
   async loadTodos() {
+    const requestId = this._loadId = (this._loadId || 0) + 1;
+    const token = api.getToken();
     this.setData({ loading: true });
     const r = await api.todos(this.data.view);
+    if (requestId !== this._loadId || token !== api.getToken() || !this._visible) return;
     this.setData({ loading: false });
     if (r.ok) this.setData({ todos: r.data });
     else if (r.status === 401) this.setData({ loggedIn: false });
@@ -33,8 +43,12 @@ Page({
 
   async toggleDone(e) {
     const id = Number(e.currentTarget.dataset.id);
-    const done = e.currentTarget.dataset.done === true || e.currentTarget.dataset.done === 'true';
-    const r = done ? await api.todoRestore(id) : await api.todoComplete(id);
+    const done = [true, 'true', 1, '1'].includes(e.currentTarget.dataset.done);
+    if (this._mutating) return;
+    const todo = this.data.todos.find(x => x.id === id);
+    if (!todo) return; this._mutating = true;
+    const r = done ? await api.todoRestore(id, todo.version) : await api.todoComplete(id, todo.version);
+    this._mutating = false;
     if (r.ok) this.loadTodos();
     else wx.showToast({ title: (r.error && r.error.message) || '操作失败', icon: 'none' });
   },
@@ -51,27 +65,34 @@ Page({
   onConflict(e) {
     this.setData({ formVisible: false, conflict: { local: e.detail.local, server: e.detail.server, todo: this.data.editingTodo } });
   },
-  closeConflict() { this.setData({ conflict: null }); },
-  useServer() { this.setData({ conflict: null }); this.loadTodos(); wx.showToast({ title: '已保留服务器版本' }); },
+  closeConflict() {
+    const c = this.data.conflict; if (!c || this._mutating) return;
+    this.setData({editingTodo: {...this.data.editingTodo, ...c.local}, conflict: null, formVisible: true});
+  },
+  useServer() { if (this._mutating) return; this.setData({ conflict: null }); this.loadTodos(); wx.showToast({ title: '已保留服务器版本' }); },
   async forceOverwrite() {
     const c = this.data.conflict;
-    if (!c) return;
+    if (!c || !c.server || this._mutating) return;
+    this._mutating = true;
     const payload = Object.assign({}, c.local);
-    payload.version = c.todo.version;
+    payload.version = c.server.version;
     const r = await api.todoUpdate(c.todo.id, payload);
-    this.setData({ conflict: null });
-    if (r.ok) { wx.showToast({ title: '已覆盖' }); this.loadTodos(); }
-    else wx.showToast({ title: (r.error && r.error.message) || '覆盖失败', icon: 'none' });
+    this._mutating = false;
+    if (r.ok) { this.setData({conflict: null}); wx.showToast({title: '已保存'}); this.loadTodos(); }
+    else { if (r.server) this.setData({'conflict.server': r.server}); wx.showToast({title: (r.error && r.error.message) || '保存失败，草稿已保留', icon: 'none'}); }
   },
 
   removeTodo(e) {
     const id = Number(e.currentTarget.dataset.id);
+    const todo = this.data.todos.find(x => x.id === id);
+    if (!todo) return;
     wx.showModal({
       title: '删除任务', content: '确认删除该任务？',
       success: async (res) => {
         if (!res.confirm) return;
-        const r = await api.todoDelete(id);
+        const r = await api.todoDelete(id, todo.version);
         if (r.ok) { wx.showToast({ title: '已删除' }); this.loadTodos(); }
+        else wx.showToast({title: r.error && r.error.message || '删除失败', icon: 'none'});
       },
     });
   },
