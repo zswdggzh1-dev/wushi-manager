@@ -50,6 +50,6 @@
   </scroll-view>
   <view class="sheet-foot">
     <button class="btn" bindtap="onClose">取消</button>
-    <button class="btn btn-primary" loading="{{saving}}" bindtap="onSave">保存</button>
+    <button class="btn btn-primary" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="onSave">保存</button>
   </view>
 </view>

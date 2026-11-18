@@ -15,6 +15,7 @@ global.wx = {
       .catch((e) => fail(e));
   },
 };
+require('./config').API_BASE = BASE;
 const api = require('./utils/api');
 
 let pass = 0, fail = 0; const out = [];
@@ -44,22 +45,22 @@ function ok(n, c, d) { if (c) { pass++; out.push('  PASS  ' + n); } else { fail+
   ok('小程序编辑物品', r.ok && r.data.name.includes('改'));
   r = await api.itemUpdate(iid, { name: '旧版本覆盖', version: 1 });
   ok('小程序冲突检测(409)', r.status === 409 && r.error.code === 'VERSION_CONFLICT');
-  r = await api.itemBatch({ action: 'set_status', ids: [iid], value: '待处理' });
+  r = await api.itemBatch({ action: 'set_status', entries: [{id:iid,version:2}], value: '待处理' });
   ok('小程序批量整理', r.ok && r.data.affected === 1);
-  r = await api.itemDelete(iid);
+  r = await api.itemDelete(iid, 3);
   ok('小程序删除物品', r.ok);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: process.env.APP_TIMEZONE || 'Asia/Shanghai', year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   r = await api.todoCreate({ title: '小程序任务', due_date: today, priority: '高', category: '工作事务', note: '' });
   ok('小程序新增任务', r.ok && r.data.id);
   const tid = r.data && r.data.id;
   r = await api.todos('today');
   ok('小程序今日视图', r.ok && r.data.some(t => t.id === tid));
-  r = await api.todoComplete(tid);
+  r = await api.todoComplete(tid, 1);
   ok('小程序完成任务', r.ok && r.data.completed === 1);
-  r = await api.todoRestore(tid);
+  r = await api.todoRestore(tid, 2);
   ok('小程序恢复任务', r.ok && r.data.completed === 0);
-  r = await api.todoDelete(tid);
+  r = await api.todoDelete(tid, 3);
   ok('小程序删除任务', r.ok);
 
   api.setToken('');

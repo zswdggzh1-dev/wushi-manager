@@ -1,0 +1,205 @@
+
+>>> server/test-api.js
+==== 物事管家 API 核心测试 ====
+
+  PASS  元数据公开可读
+  PASS  用户A注册
+  PASS  用户B注册
+  PASS  错误密码被拒
+  PASS  未登录读物品被拒
+  PASS  示例账号登录
+  PASS  示例物品数据可读且非空
+  PASS  示例数据带说明文案
+  PASS  新增物品
+  PASS  重复提交返回同一结果(幂等)
+  PASS  幂等未产生重复数据
+  PASS  更新物品
+  PASS  旧版本更新被拒(409)
+  PASS  冲突响应带回服务端最新数据
+  PASS  B看不到A的物品
+  PASS  B改A物品被拒(404)
+  PASS  B删A物品被拒(404)
+  PASS  关键词搜索
+  PASS  分类筛选
+  PASS  批量改状态
+  PASS  批量结果生效
+  PASS  新增任务
+  PASS  任务重复提交幂等
+  PASS  今日视图含今日未完成任务
+  PASS  完成任务
+  PASS  完成后移出今日视图
+  PASS  已完成视图含该任务
+  PASS  恢复任务
+  PASS  删除任务
+  PASS  概览统计可读
+
+==== 结果: 30 通过 / 0 失败 ====
+
+>>> server/test-web-flow.js
+==== 网页版端到端流程 ====
+  PASS  首页 HTML 可访问
+  PASS  前端脚本可访问
+  PASS  样式可访问
+  PASS  示例账号登录
+  PASS  概览四项统计齐全
+  PASS  物品列表加载
+  PASS  物品搜索命中
+  PASS  物品分类筛选
+  PASS  图片上传成功
+  PASS  图片裸URL被拒绝(需鉴权)
+  PASS  登录态可访问本人图片
+  PASS  可签发图片限时凭证
+  PASS  凭证URL可访问图片
+  PASS  网页新增物品
+  PASS  网页编辑物品
+  PASS  网页批量整理
+  PASS  网页删除物品
+  PASS  网页新增任务
+  PASS  今日视图
+  PASS  完成任务
+  PASS  恢复任务
+  PASS  删除任务
+
+==== 结果: 22 通过 / 0 失败 ====
+
+>>> server/test-sync.js
+==== 跨设备同步 / 重复提交 / 冲突 联合测试 ====
+  PASS  两端登录同一账号
+  PASS  电脑端新增物品
+  PASS  手机端读到电脑端数据
+  PASS  弱网重复提交只产生一条
+  PASS  重复提交未污染数据
+  PASS  两端读到相同版本
+  PASS  电脑端修改成功
+  PASS  手机旧版本修改触发409冲突
+  PASS  冲突响应带回电脑端最新版本
+  PASS  刷新后基于新版本覆盖成功
+  PASS  电脑端看到手机覆盖结果
+  PASS  新用户看不到他人物品
+  PASS  跨账号改他人物品被拒
+
+==== 结果: 13 通过 / 0 失败 ====
+
+>>> server/test-security.js
+==== 安全机制验证 ====
+  PASS  注册成功
+  PASS  退出登录成功
+  PASS  退出后旧token立即失效
+  PASS  重新登录成功
+  PASS  伪装图片被拒绝(魔数校验)
+  PASS  合法PNG上传成功
+  PASS  裸图片URL需鉴权
+  PASS  跨账号签发凭证被拒绝
+  PASS  跨账号读图片被拒绝
+  PASS  本人签发凭证成功
+  PASS  凭证URL可访问图片
+  PASS  退出后图片凭证失效
+  PASS  幂等首请求成功
+  PASS  同键不同内容被拒绝(409)
+  PASS  同键同内容仍可回放
+  PASS  CSP响应头存在
+  PASS  nosniff响应头存在
+
+==== 结果: 17 通过 / 0 失败 ====
+
+>>> server/test-rate-limit.js
+  PASS  前几次失败返回401
+  PASS  超过失败阈值返回429
+
+==== 结果: 2 通过 / 0 失败 (状态序列 401,401,401,429,429,429) ====
+
+>>> miniprogram/test-contract.js
+==== 小程序数据层契约测试（真实后台） ====
+  PASS  拉取分类配置
+  PASS  示例账号登录写入token
+  PASS  概览统计
+  PASS  物品列表
+  PASS  物品搜索
+  PASS  小程序新增物品
+  PASS  小程序编辑物品
+  PASS  小程序冲突检测(409)
+  PASS  小程序批量整理
+  PASS  小程序删除物品
+  PASS  小程序新增任务
+  PASS  小程序今日视图
+  PASS  小程序完成任务
+  PASS  小程序恢复任务
+  PASS  小程序删除任务
+  PASS  未登录访问被拒
+
+==== 结果: 16 通过 / 0 失败 ====
+
+>>> miniprogram/validate.js
+==== 小程序本地校验 ====
+  PASS  JSON合法 app.json
+  PASS  JSON合法 components/item-form/item-form.json
+  PASS  JSON合法 components/todo-form/todo-form.json
+  PASS  JSON合法 pages/items/items.json
+  PASS  JSON合法 pages/me/me.json
+  PASS  JSON合法 pages/overview/overview.json
+  PASS  JSON合法 pages/todos/todos.json
+  PASS  JSON合法 project.config.json
+  PASS  JSON合法 sitemap.json
+  PASS  pages 非空
+  PASS  lazyCodeLoading=requiredComponents
+  PASS  tabBar 存在且 2-5 项
+  PASS  页面JS存在 pages/overview/overview
+  PASS  页面WXML存在 pages/overview/overview
+  PASS  页面JSON存在 pages/overview/overview
+  PASS  页面JS存在 pages/items/items
+  PASS  页面WXML存在 pages/items/items
+  PASS  页面JSON存在 pages/items/items
+  PASS  页面JS存在 pages/todos/todos
+  PASS  页面WXML存在 pages/todos/todos
+  PASS  页面JSON存在 pages/todos/todos
+  PASS  页面JS存在 pages/me/me
+  PASS  页面WXML存在 pages/me/me
+  PASS  页面JSON存在 pages/me/me
+  PASS  tabBar页已在pages pages/overview/overview
+  PASS  tabBar页已在pages pages/items/items
+  PASS  tabBar页已在pages pages/todos/todos
+  PASS  tabBar页已在pages pages/me/me
+  PASS  组件引用 item-form @ pages/items/items.json
+  PASS  组件引用 todo-form @ pages/todos/todos.json
+  PASS  WXML无浏览器残留 components/item-form/item-form.wxml
+  PASS  WXML无浏览器残留 components/todo-form/todo-form.wxml
+  PASS  WXML无浏览器残留 pages/items/items.wxml
+  PASS  WXML无浏览器残留 pages/me/me.wxml
+  PASS  WXML无浏览器残留 pages/overview/overview.wxml
+  PASS  WXML无浏览器残留 pages/todos/todos.wxml
+
+==== 结果: 36 通过 / 0 失败 ====
+
+>>> tests/test-regressions.js
+PASS malformed static URL returns 400 and service stays healthy
+PASS simultaneous identical creates produce exactly one record
+PASS idempotency persistence failure rolls back the business write
+PASS missing version cannot bypass update or delete conflict protection
+PASS edit retry replays committed success before version check
+PASS concurrent stale edits have one winner and one conflict
+PASS batch stale version changes nothing; confirmed batch succeeds and replays
+PASS delete requires latest version and identical retry succeeds
+PASS complete and restore respect versions and support retry
+PASS each login gets its own independently revocable session
+PASS invalid calendar date rejected without persisting a task
+PASS image association is restricted to the owner
+PASS Shanghai day boundary uses local calendar date
+13 regression tests passed
+
+>>> tests/test-clients.js
+PASS web and mini-program share identical retry logic
+PASS dropped response retries with the same persisted key after reload
+PASS double tap shares one in-flight write; deliberate later create has a new key
+PASS 500 keeps uncertain identity; a deterministic conflict releases it
+PASS item form observer works and resolves signed image previews
+PASS item save blocks double submission and emits success once
+PASS mini API preserves server version in a conflict response
+PASS items conflict confirmation uses latest version and retains draft on another conflict
+PASS todos conflict confirmation uses latest version and retains draft on another conflict
+PASS completed task numeric binding triggers restore with current version
+PASS page polling updates foreground list but pauses for a draft and clears on hide
+PASS task loop binds declared todo alias and filter labels reference real fields
+PASS web form keeps its original version after a background response and confirms latest conflict
+PASS web poll pauses for editing and resumes when the modal closes
+PASS web restore and delete controls send the rendered task version
+15 client regression tests passed

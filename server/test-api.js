@@ -97,33 +97,33 @@ async function call(path, { method = 'GET', token, body, idem } = {}) {
 
   // 12. 批量整理
   const ids = r.data.data.map(i => i.id);
-  r = await call('/api/items/batch', { method: 'POST', token: tokenA, body: { action: 'set_status', ids, value: '闲置' } });
+  r = await call('/api/items/batch', { method: 'POST', token: tokenA, body: { action: 'set_status', entries: r.data.data.map(x => ({id:x.id,version:x.version})), value: '闲置' } });
   ok('批量改状态', r.status === 200 && r.data.data.affected === ids.length);
   r = await call('/api/items?category=数码电器', { token: tokenA });
   ok('批量结果生效', r.data.data.every(i => i.status === '闲置'));
 
   // 13. 任务 CRUD + 完成/恢复 + 视图
   r = await call('/api/todos', { method: 'POST', token: tokenA, body: {
-    title: '测试任务', due_date: new Date().toISOString().slice(0,10), priority: '高', category: '工作事务', note: 't'
+    title: '测试任务', due_date: new Intl.DateTimeFormat('en-CA', {timeZone: process.env.APP_TIMEZONE || 'Asia/Shanghai', year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), priority: '高', category: '工作事务', note: 't'
   }, idem: 'todo-1' });
   ok('新增任务', r.status === 201 && r.data.data.id);
   const todoId = r.data.data.id;
   r = await call('/api/todos', { method: 'POST', token: tokenA, body: {
-    title: '测试任务', due_date: new Date().toISOString().slice(0,10), priority: '高', category: '工作事务', note: 't'
+    title: '测试任务', due_date: new Intl.DateTimeFormat('en-CA', {timeZone: process.env.APP_TIMEZONE || 'Asia/Shanghai', year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), priority: '高', category: '工作事务', note: 't'
   }, idem: 'todo-1' });
   ok('任务重复提交幂等', r.replay === '1' && r.data.data.id === todoId);
 
   r = await call('/api/todos?view=today', { token: tokenA });
   ok('今日视图含今日未完成任务', r.data.data.some(t => t.id === todoId));
-  r = await call(`/api/todos/${todoId}/complete`, { method: 'POST', token: tokenA });
+  r = await call(`/api/todos/${todoId}/complete`, { method: 'POST', token: tokenA, body:{version:1} });
   ok('完成任务', r.status === 200 && r.data.data.completed === 1);
   r = await call('/api/todos?view=today', { token: tokenA });
   ok('完成后移出今日视图', !r.data.data.some(t => t.id === todoId));
   r = await call('/api/todos?view=completed', { token: tokenA });
   ok('已完成视图含该任务', r.data.data.some(t => t.id === todoId));
-  r = await call(`/api/todos/${todoId}/restore`, { method: 'POST', token: tokenA });
+  r = await call(`/api/todos/${todoId}/restore`, { method: 'POST', token: tokenA, body:{version:2} });
   ok('恢复任务', r.status === 200 && r.data.data.completed === 0);
-  r = await call(`/api/todos/${todoId}`, { method: 'DELETE', token: tokenA });
+  r = await call(`/api/todos/${todoId}`, { method: 'DELETE', token: tokenA, body:{version:3} });
   ok('删除任务', r.status === 200);
 
   // 14. 概览统计

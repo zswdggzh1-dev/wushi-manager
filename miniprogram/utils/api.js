@@ -5,14 +5,23 @@ function getToken() {
   return wx.getStorageSync('wb_token') || '';
 }
 function setToken(t) {
+  if (getToken() !== (t || '')) { clearImageTickets(); reliable.reset(); }
   wx.setStorageSync('wb_token', t || '');
 }
 function newIdem() {
   return 'mp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
 }
 
+const reliable = require('./reliability')({
+  load: () => wx.getStorageSync('wb_pending_writes') || {},
+  save: value => wx.setStorageSync('wb_pending_writes', value),
+}, newIdem);
+
 function request(path, options = {}) {
   const { method = 'GET', data, idem, auth = true } = options;
+  if (!idem && method !== 'GET' && /^\/api\/(items|todos)(?:\/|$)/.test(path)) {
+    return reliable.run(getToken() + '|' + method + path, data, key => request(path, { ...options, idem: key }));
+  }
   const header = { 'Content-Type': 'application/json' };
   if (auth) {
     const token = getToken();
@@ -31,7 +40,7 @@ function request(path, options = {}) {
         if (res.statusCode === 401 && auth) {
           setToken('');
         }
-        resolve({ status: res.statusCode, ok: !!body.ok, data: body.data, error: body.error });
+        resolve({ status: res.statusCode, ok: !!body.ok, data: body.data, error: body.error, server: body.server });
       },
       fail(err) {
         resolve({ status: 0, ok: false, error: { code: 'NETWORK', message: '网络异常，请检查后台地址与网络' } });
@@ -50,16 +59,16 @@ const api = {
   me: () => request('/api/auth/me'),
   summary: () => request('/api/summary'),
   items: (params) => request('/api/items' + buildQuery(params)),
-  itemCreate: (data) => request('/api/items', { method: 'POST', data, idem: newIdem() }),
+  itemCreate: (data) => request('/api/items', { method: 'POST', data }),
   itemUpdate: (id, data) => request('/api/items/' + id, { method: 'PUT', data }),
-  itemDelete: (id) => request('/api/items/' + id, { method: 'DELETE' }),
+  itemDelete: (id, version) => request('/api/items/' + id, { method: 'DELETE', data: { version } }),
   itemBatch: (data) => request('/api/items/batch', { method: 'POST', data }),
   todos: (view) => request('/api/todos' + (view ? '?view=' + view : '')),
-  todoCreate: (data) => request('/api/todos', { method: 'POST', data, idem: newIdem() }),
+  todoCreate: (data) => request('/api/todos', { method: 'POST', data }),
   todoUpdate: (id, data) => request('/api/todos/' + id, { method: 'PUT', data }),
-  todoDelete: (id) => request('/api/todos/' + id, { method: 'DELETE' }),
-  todoComplete: (id) => request('/api/todos/' + id + '/complete', { method: 'POST' }),
-  todoRestore: (id) => request('/api/todos/' + id + '/restore', { method: 'POST' }),
+  todoDelete: (id, version) => request('/api/todos/' + id, { method: 'DELETE', data: { version } }),
+  todoComplete: (id, version) => request('/api/todos/' + id + '/complete', { method: 'POST', data: { version } }),
+  todoRestore: (id, version) => request('/api/todos/' + id + '/restore', { method: 'POST', data: { version } }),
   upload: (dataUrl, ext) => request('/api/upload', { method: 'POST', data: { data: dataUrl, ext } }),
   imageTicket: (url) => request('/api/image/ticket', { method: 'POST', data: { url } }),
 };

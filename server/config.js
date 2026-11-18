@@ -25,6 +25,9 @@ function loadSecret(file) {
   return secret;
 }
 
+const APP_TIMEZONE = process.env.APP_TIMEZONE || 'Asia/Shanghai';
+// Fail early on a bad time-zone setting.
+new Intl.DateTimeFormat('en-CA', {timeZone: APP_TIMEZONE}).format();
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';
 
@@ -55,7 +58,7 @@ module.exports = {
   SERVER_DIR, DATA_DIR, UPLOAD_DIR, DB_PATH,
   JWT_SECRET: loadSecret(JWT_SECRET_PATH),
   IMAGE_SECRET: loadSecret(IMAGE_SECRET_PATH),
-  PORT, HOST, CORS_ORIGINS,
+  APP_TIMEZONE, PORT, HOST, CORS_ORIGINS,
   AUTH_RATE_FAILED_LIMIT, AUTH_RATE_TOTAL_LIMIT, AUTH_RATE_WINDOW_MS,
   IMAGE_TICKET_TTL_SEC, MAX_UPLOAD_BYTES, IMAGE_QUOTA_BYTES,
   ALLOW_REGISTRATION,

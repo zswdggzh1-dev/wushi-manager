@@ -17,7 +17,7 @@ Page({
     if (!api.getToken()) { this.setData({ user: null }); return; }
     const r = await api.me();
     if (r.ok && r.data) this.setData({ user: r.data });
-    else { api.setToken(''); this.setData({ user: null }); }
+    else if (r.status === 401) this.setData({user: null});
   },
 
   switchTab(e) { this.setData({ tab: e.currentTarget.dataset.tab, loginError: '', regError: '' }); },

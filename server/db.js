@@ -183,7 +183,7 @@ function seedDemo() {
   const ymd = (offset) => {
     const d = new Date(today);
     d.setDate(d.getDate() + offset);
-    return d.toISOString().slice(0, 10);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: config.APP_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
   };
   const insertTodo = db.prepare(`
     INSERT INTO todos (user_id, title, due_date, priority, category, note)

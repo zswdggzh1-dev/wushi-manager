@@ -11,7 +11,7 @@
     </view>
 
     <view class="todo-list" wx:if="{{todos.length}}">
-      <view class="todo-card {{todo.completed ? 'done' : ''}}" wx:for="{{todos}}" wx:key="id">
+      <view class="todo-card {{todo.completed ? 'done' : ''}}" wx:for="{{todos}}" wx:for-item="todo" wx:key="id">
         <view class="check {{todo.completed ? 'checked' : ''}}" data-id="{{todo.id}}" data-done="{{todo.completed}}" bindtap="toggleDone">{{todo.completed ? '✓' : ''}}</view>
         <view class="todo-info" data-id="{{todo.id}}" bindtap="openEdit">
           <view class="todo-title">{{todo.title}}</view>
@@ -43,7 +43,7 @@
     <view class="row" style="gap:16rpx;margin-top:24rpx">
       <button class="btn" bindtap="closeConflict">取消</button>
       <button class="btn btn-primary" bindtap="useServer">用服务器版本</button>
-      <button class="btn btn-danger" bindtap="forceOverwrite">强制覆盖</button>
+      <button class="btn btn-danger" bindtap="forceOverwrite">确认保存本机内容</button>
     </view>
   </view>
 </view>
